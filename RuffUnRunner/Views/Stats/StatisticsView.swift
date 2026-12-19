@@ -46,11 +46,12 @@ struct StatisticsView: View {
                         SectionTitle("Gegen Computer")
                         ForEach(stats.byLevel) { level in
                             HStack(spacing: 14) {
-                                Avatar(name: "", colorIndex: level.level.colorIndex, systemImage: level.level.symbol, size: 44)
-                                Text(level.level.label).font(.app(20, .semibold))
+                                IconBadge(systemImage: level.level.symbol, size: 44)
+                                Text(level.level.label).font(.app(18, .bold)).foregroundStyle(GemTable.text)
                                 Spacer()
                                 Text(level.games == 0 ? "–" : level.rate.formatted(.percent.precision(.fractionLength(0))))
                                     .font(.app(22, .heavy).monospacedDigit())
+                                    .foregroundStyle(GemTable.text)
                                 Text("\(level.wins)/\(level.games)")
                                     .font(.app(14, .medium))
                                     .foregroundStyle(Theme.secondaryText)
@@ -65,13 +66,10 @@ struct StatisticsView: View {
                     ForEach(Achievement.allCases) { achievement in
                         let earned = achievement.isEarned(in: records)
                         HStack(spacing: 14) {
-                            Image(systemName: achievement.systemImage)
-                                .font(.system(size: 20, weight: .bold))
-                                .foregroundStyle(earned ? Theme.onYellow : Theme.secondaryText)
-                                .frame(width: 44, height: 44)
-                                .background(earned ? Theme.yellow : Theme.raised, in: .circle)
+                            IconBadge(systemImage: achievement.systemImage, size: 44, prominent: earned,
+                                      tint: GemTable.textSecondary)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(achievement.title).font(.app(18, .bold))
+                                Text(achievement.title).font(.app(17, .bold)).foregroundStyle(GemTable.text)
                                 Text(achievement.detail).font(.app(14, .medium)).foregroundStyle(Theme.secondaryText)
                             }
                             Spacer()
@@ -85,7 +83,7 @@ struct StatisticsView: View {
             }
             .padding(16)
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background(GemTableBackground())
         .navigationTitle("Statistik")
     }
 }

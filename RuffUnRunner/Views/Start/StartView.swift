@@ -43,7 +43,7 @@ struct StartView: View {
                 }
             }
             .scrollIndicators(.hidden)
-            .background(Theme.background.ignoresSafeArea())
+            .background(GemTableBackground())
             .ignoresSafeArea(edges: .top)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Destination.self) { destination in
@@ -66,6 +66,7 @@ struct StartView: View {
                 }
             }
             .environment(settings)
+            .environment(\.cardStyle, settings.cardSet.style)
             .preferredColorScheme(.dark)
         }
         .sheet(isPresented: $showRules) {
@@ -101,6 +102,9 @@ struct StartView: View {
             }
         }
         .task { gameCenter.authenticate() }
+        #if DEBUG
+        .task { startDemoIfRequested() }
+        #endif
     }
 
     // MARK: Kopfbereich
@@ -110,32 +114,41 @@ struct StartView: View {
             Image(.logoCard)
                 .resizable()
                 .scaledToFit()
-                .frame(height: 64)
-                .shadow(color: .black.opacity(0.25), radius: 4, y: 3)
+                .frame(height: 70)
+                .shadow(color: GemTable.amberShadow.opacity(0.35), radius: 14, x: 8, y: 12)
+                .background {
+                    Circle()
+                        .fill(GemTable.accent.opacity(0.22))
+                        .frame(width: 110, height: 110)
+                        .blur(radius: 26)
+                }
                 .accessibilityHidden(true)
 
-            Text("Ruff un Runner")
-                .font(.app(32, .heavy))
-                .foregroundStyle(Theme.onYellow)
-                .minimumScaleFactor(0.7)
-                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Ruff un Runner")
+                    .font(.app(30, .heavy))
+                    .foregroundStyle(GemTable.text)
+                    .minimumScaleFactor(0.7)
+                    .lineLimit(1)
+                Text("Rauf und Runter · Sticheraten")
+                    .font(.app(13, .semibold))
+                    .foregroundStyle(GemTable.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
 
-            Spacer()
+            Spacer(minLength: 4)
 
             NavigationLink(value: Destination.settings) {
-                Image(systemName: "gearshape.fill")
-                    .font(.system(size: 22, weight: .bold))
-                    .foregroundStyle(Theme.onYellow)
-                    .frame(width: 52, height: 52)
-                    .background(.white, in: .circle)
+                IconBadge(systemImage: "gearshape.fill", size: 44)
             }
             .accessibilityLabel("Einstellungen")
         }
         .padding(.horizontal, 20)
-        .padding(.top, 70)
-        .padding(.bottom, 24)
-        .background(Theme.yellow)
-        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 28, bottomTrailingRadius: 28))
+        .padding(.top, 72)
+        .padding(.bottom, 4)
     }
 
     // MARK: Abschnitte
@@ -146,8 +159,9 @@ struct StartView: View {
             MenuRow(title: saved.kind == .block ? "Block-Modus" : "Solo-Partie",
                     subtitle: saved.title,
                     detail: saved.updatedAt.formatted(.relative(presentation: .named)),
-                    avatar: Avatar(name: "", colorIndex: 2, systemImage: saved.kind == .block ? "square.and.pencil" : "suit.spade.fill"),
-                    actionImage: "play.fill") {
+                    icon: saved.kind == .block ? "square.and.pencil" : "suit.spade.fill",
+                    actionImage: "play.fill",
+                    prominent: true) {
                 resume(saved)
             }
         }
@@ -158,48 +172,69 @@ struct StartView: View {
         return VStack(spacing: 12) {
             SectionTitle("Gegen Computer")
             VStack(alignment: .leading, spacing: 10) {
-                Text("Personen am Tisch")
-                    .font(.app(15, .medium))
-                    .foregroundStyle(Theme.secondaryText)
+                HStack {
+                    Text("Personen am Tisch")
+                        .font(.app(15, .semibold))
+                        .foregroundStyle(GemTable.text)
+                    Spacer()
+                    HStack(spacing: -6) {
+                        ForEach(0..<settings.playerCount, id: \.self) { seat in
+                            StoneView(gem: Gem(colorIndex: seat), size: 22, shadow: false)
+                        }
+                    }
+                    .animation(.snappy, value: settings.playerCount)
+                    .accessibilityHidden(true)
+                }
                 ChipPicker(values: Array(RuleSet.playerRange), selection: $settings.playerCount) { "\($0)" }
                 Text(settings.playerCount <= 4 ? "32er-Blatt" : "52er-Blatt · große Variante")
                     .font(.app(13, .medium))
-                    .foregroundStyle(Theme.secondaryText)
+                    .foregroundStyle(GemTable.textSecondary)
             }
             .panel()
 
-            ForEach(BotLevel.allCases) { level in
-                let games = records.filter { $0.mode == .solo && $0.botLevel == level }
-                MenuRow(title: LocalizedStringKey(level.label),
-                        subtitle: level.tagline,
-                        detail: games.isEmpty ? String(localized: "Noch nicht gespielt")
-                            : String(localized: "\(games.filter(\.won).count) von \(games.count) gewonnen"),
-                        avatar: Avatar(name: level.label, colorIndex: level.colorIndex, systemImage: level.symbol),
-                        actionImage: "play.fill") {
-                    startSolo(level)
+            VStack(spacing: 0) {
+                ForEach(Array(BotLevel.allCases.enumerated()), id: \.element) { index, level in
+                    if index > 0 { Hairline().padding(.leading, 74) }
+                    let games = records.filter { $0.mode == .solo && $0.botLevel == level }
+                    MenuRow(title: LocalizedStringKey(level.label),
+                            subtitle: level.tagline,
+                            detail: games.isEmpty ? String(localized: "Noch nicht gespielt")
+                                : String(localized: "\(games.filter(\.won).count) von \(games.count) gewonnen"),
+                            icon: level.symbol,
+                            actionImage: "play.fill",
+                            grouped: true) {
+                        startSolo(level)
+                    }
                 }
             }
+            .groupedPanel()
         }
     }
 
     private var friendsSection: some View {
         VStack(spacing: 12) {
             SectionTitle("Mit Freunden")
-            MenuRow(title: "Online spielen",
-                    subtitle: gameCenter.isAuthenticated
-                        ? String(localized: "Über Game Center einladen")
-                        : String(localized: "Braucht Game Center"),
-                    avatar: Avatar(name: "", colorIndex: 1, systemImage: "person.3.fill"),
-                    actionImage: "paperplane.fill",
-                    isEnabled: gameCenter.isAuthenticated) {
-                showMatchmaker = true
+            VStack(spacing: 0) {
+                MenuRow(title: "Online spielen",
+                        subtitle: gameCenter.isAuthenticated
+                            ? String(localized: "Über Game Center einladen")
+                            : String(localized: "Braucht Game Center"),
+                        icon: "person.3.fill",
+                        actionImage: "paperplane.fill",
+                        isEnabled: gameCenter.isAuthenticated,
+                        grouped: true) {
+                    showMatchmaker = true
+                }
+                Hairline().padding(.leading, 74)
+                MenuRow(title: "Block-Modus",
+                        subtitle: String(localized: "Echte Karten am Tisch, die App rechnet"),
+                        icon: "square.and.pencil",
+                        actionImage: "chevron.right",
+                        grouped: true) {
+                    path.append(Destination.block)
+                }
             }
-            MenuRow(title: "Block-Modus",
-                    subtitle: String(localized: "Echte Karten am Tisch, die App rechnet"),
-                    avatar: Avatar(name: "", colorIndex: 5, systemImage: "square.and.pencil"),
-                    actionImage: "chevron.right") {
-                path.append(Destination.block)
-            }
+            .groupedPanel()
         }
     }
 
@@ -208,7 +243,7 @@ struct StartView: View {
             SectionTitle("Regeln")
             MenuRow(title: LocalizedStringKey(presetName),
                     subtitle: rulesSummary,
-                    avatar: Avatar(name: "", colorIndex: 4, systemImage: "slider.horizontal.3"),
+                    icon: "slider.horizontal.3",
                     actionImage: "pencil") {
                 showRules = true
             }
@@ -225,8 +260,9 @@ struct StartView: View {
                         Text("Alle")
                         Image(systemName: "chevron.right")
                     }
-                    .font(.app(17, .semibold))
-                    .foregroundStyle(Theme.yellow)
+                    .font(.app(15, .bold))
+                    .foregroundStyle(GemTable.text)
+                    .frame(minHeight: 44)
                 }
             }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
@@ -253,6 +289,49 @@ struct StartView: View {
     }
 
     // MARK: Aktionen
+
+    #if DEBUG
+    /// Nur Debug-Build, für Screenshots im Simulator:
+    /// `-demoTable 4` startet direkt eine Solo-Partie mit 4 Personen, `-demoAutoplay YES` lässt einen Bot deinen Platz spielen,
+    /// `-demoNoBlind YES` ohne Blinde Runde, `-demoLandscape YES` im Querformat,
+    /// `-demoScreen settings|stats|block|rules` öffnet einen Bereich.
+    private func startDemoIfRequested() {
+        let defaults = UserDefaults.standard
+        switch defaults.string(forKey: "demoScreen") {
+        case "settings": path.append(Destination.settings)
+        case "stats": path.append(Destination.statistics)
+        case "block": path.append(Destination.block)
+        case "rules": showRules = true
+        default: break
+        }
+        let count = defaults.integer(forKey: "demoTable")
+        guard RuleSet.playerRange.contains(count), activeGame == nil else { return }
+        var rules = settings.lastRules
+        if defaults.bool(forKey: "demoNoBlind") { rules.blindRounds = .off }
+        let controller = SoloGameController.newGame(
+            rules: rules, playerCount: count, level: .easy,
+            playerName: settings.playerName, context: context, speed: settings.botSpeed
+        )
+        activeGame = .solo(controller)
+        if defaults.bool(forKey: "demoLandscape") {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1.5))
+                for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+                    scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { _ in }
+                }
+            }
+        }
+        guard defaults.bool(forKey: "demoAutoplay") else { return }
+        controller.session.replaceSeat(SoloGameController.humanSeat, with: .bot(.easy))
+        Task { @MainActor in
+            while activeGame != nil {
+                try? await Task.sleep(for: .seconds(3))
+                if controller.view.phase == .roundOver { controller.perform(.startNextRound) }
+            }
+        }
+    }
+    #endif
+
 
     private func startSolo(_ level: BotLevel) {
         activeGame = .solo(SoloGameController.newGame(
@@ -316,48 +395,65 @@ extension BotLevel {
     }
 }
 
-/// Listenzeile: Avatar, Titel, Untertitel, runder Aktionsknopf.
+/// Listenzeile: Symbol, Titel, Untertitel, runder Aktionsknopf.
+/// `prominent` (gelb) nur für das, was jetzt wichtig ist, z. B. „Weiterspielen“.
 struct MenuRow: View {
     let title: LocalizedStringKey
     var subtitle: String
     var detail: String?
-    let avatar: Avatar
+    let icon: String
     let actionImage: String
     var isEnabled = true
+    var prominent = false
+    /// Teil einer gruppierten Fläche (ohne eigenen Rahmen).
+    var grouped = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                avatar
-                VStack(alignment: .leading, spacing: 3) {
+                IconBadge(systemImage: icon, size: 46, tint: prominent ? GemTable.accent : GemTable.text)
+                VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.app(22, .semibold))
-                        .foregroundStyle(.white)
+                        .font(.app(19, .bold))
+                        .foregroundStyle(GemTable.text)
                     Text(subtitle)
-                        .font(.app(15, .medium))
-                        .foregroundStyle(Theme.secondaryText)
+                        .font(.app(14, .medium))
+                        .foregroundStyle(GemTable.textSecondary)
                         .lineLimit(2)
                     if let detail {
                         Text(detail)
-                            .font(.app(13, .medium))
-                            .foregroundStyle(Theme.secondaryText.opacity(0.8))
+                            .font(.app(12, .semibold))
+                            .foregroundStyle(GemTable.textSecondary.opacity(0.8))
                     }
                 }
                 Spacer(minLength: 8)
-                Image(systemName: actionImage)
-                    .font(.system(size: 22, weight: .bold))
-                    .foregroundStyle(Theme.onYellow)
-                    .frame(width: 58, height: 58)
-                    .background(Theme.yellow, in: .circle)
+                IconBadge(systemImage: actionImage, size: 48, prominent: prominent)
+                    .amberShadow(prominent ? 0.3 : 0)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .panel(padding: 14)
+            .padding(14)
+            .background {
+                if !grouped {
+                    RoundedRectangle(cornerRadius: 20)
+                        .fill(prominent ? GemTable.accent.opacity(0.05) : GemTable.controlFill)
+                        .overlay(RoundedRectangle(cornerRadius: 20)
+                            .strokeBorder(prominent ? GemTable.accent.opacity(0.6) : GemTable.hairline, lineWidth: prominent ? 1.5 : 1))
+                }
+            }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.5)
+    }
+}
+
+extension View {
+    /// Mehrere Listenzeilen in einer Fläche mit Haarlinie.
+    func groupedPanel() -> some View {
+        background(GemTable.controlFill, in: .rect(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(GemTable.hairline, lineWidth: 1))
     }
 }
 
@@ -367,19 +463,19 @@ struct StatTile: View {
     let title: LocalizedStringKey
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(value)
-                .font(.app(40, .bold).monospacedDigit())
-                .foregroundStyle(.white)
+                .font(.app(36, .heavy).monospacedDigit())
+                .foregroundStyle(GemTable.text)
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
             Text(title)
-                .font(.app(16, .medium))
-                .foregroundStyle(Theme.secondaryText)
+                .font(.app(14, .semibold))
+                .foregroundStyle(GemTable.textSecondary)
                 .lineLimit(2)
         }
-        .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
-        .panel(padding: 18)
+        .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
+        .panel(padding: 16)
         .accessibilityElement(children: .combine)
     }
 }

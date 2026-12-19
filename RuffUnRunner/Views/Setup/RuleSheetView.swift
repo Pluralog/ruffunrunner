@@ -23,7 +23,7 @@ struct RuleSheetView: View {
                                 rules = preset.rules
                             } label: {
                                 HStack {
-                                    Text(preset.name).foregroundStyle(.white)
+                                    Text(preset.name).foregroundStyle(GemTable.text)
                                     Spacer()
                                     if preset.rules == rules {
                                         Image(systemName: "checkmark").foregroundStyle(Theme.yellow)
@@ -35,7 +35,7 @@ struct RuleSheetView: View {
                             offsets.map { presets[$0] }.forEach(context.delete)
                         }
                     }
-                    .listRowBackground(Theme.panel)
+                    .gemRow()
                 }
 
                 Section("Kartenverlauf") {
@@ -46,7 +46,7 @@ struct RuleSheetView: View {
                         .font(.app(14, .medium).monospaced())
                         .foregroundStyle(Theme.secondaryText)
                 }
-                .listRowBackground(Theme.panel)
+                .gemRow()
 
                 Section("Karten & Trumpf") {
                     Picker("Kartenrang", selection: $rules.rankOrder) {
@@ -59,10 +59,11 @@ struct RuleSheetView: View {
                         ForEach(RuleSet.FollowRule.allCases) { Text($0.label).tag($0) }
                     }
                 }
-                .listRowBackground(Theme.panel)
+                .gemRow()
 
                 Section {
                     Toggle("Sticheregel", isOn: $rules.forbidMatchingSum)
+                        .tint(GemTable.accent)
                     Picker("Blinde Runde", selection: $rules.blindRounds) {
                         ForEach(RuleSet.BlindRounds.allCases) { Text($0.label).tag($0) }
                     }
@@ -71,7 +72,7 @@ struct RuleSheetView: View {
                 } footer: {
                     Text("Sticheregel: Die Summe aller Ansagen darf nicht der Zahl der Stiche entsprechen. Das trifft die letzte Person, die ansagt.")
                 }
-                .listRowBackground(Theme.panel)
+                .gemRow()
 
                 Section("Wertung") {
                     Stepper("Treffer: \(rules.hitBase) Grundpunkte", value: $rules.hitBase, in: RuleSet.hitBaseRange)
@@ -80,7 +81,7 @@ struct RuleSheetView: View {
                         ForEach(RuleSet.MissScoring.allCases) { Text($0.label).tag($0) }
                     }
                 }
-                .listRowBackground(Theme.panel)
+                .gemRow()
 
                 Section {
                     Button("Als Hausregel speichern …") { askName = true }
@@ -88,15 +89,16 @@ struct RuleSheetView: View {
                     Button("Auf Standard zurücksetzen", role: .destructive) { rules = .standard }
                         .disabled(rules == .standard)
                 }
-                .listRowBackground(Theme.panel)
+                .gemRow()
             }
             .themedList()
             .font(.app(17, .medium))
+            .tint(GemTable.textSecondary)
             .navigationTitle("Regeln")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Fertig") { dismiss() }.fontWeight(.bold)
+                    Button("Fertig") { dismiss() }.fontWeight(.bold).tint(GemTable.accent)
                 }
             }
             .alert("Hausregel speichern", isPresented: $askName) {
@@ -123,16 +125,18 @@ struct OnlineGameView: View {
             GameTableView(driver: controller, onExit: onExit)
         } else {
             ZStack {
-                Theme.background.ignoresSafeArea()
+                GemTableBackground()
                 VStack(spacing: 20) {
                     ProgressView().tint(Theme.yellow).controlSize(.large)
                     Text(controller.statusMessage ?? String(localized: "Verbinde …"))
-                        .font(.app(20, .semibold))
+                        .font(.app(20, .bold))
+                        .foregroundStyle(GemTable.text)
+                        .multilineTextAlignment(.center)
                     Button("Abbrechen") {
                         controller.leave()
                         onExit()
                     }
-                    .buttonStyle(PrimaryButtonStyle())
+                    .buttonStyle(SecondaryButtonStyle())
                     .frame(maxWidth: 260)
                 }
             }

@@ -28,10 +28,14 @@ struct BlockSetupView: View {
                 .pickerStyle(.segmented)
 
                 ForEach(names.indices, id: \.self) { index in
-                    TextField("Person \(index + 1)", text: $names[index])
-                        .textContentType(.name)
+                    HStack(spacing: 12) {
+                        StoneView(gem: Gem(colorIndex: index), size: 26)
+                        TextField("Person \(index + 1)", text: $names[index])
+                            .textContentType(.name)
+                    }
                 }
             }
+            .gemRow()
             Section {
                 Picker("Erster Geber", selection: $firstDealer) {
                     ForEach(names.indices, id: \.self) { Text(displayName($0)).tag($0) }
@@ -39,9 +43,12 @@ struct BlockSetupView: View {
             } footer: {
                 Text("Reihenfolge im Uhrzeigersinn. Der Geber wechselt nach jeder Runde.")
             }
+            .gemRow()
             Section("Regeln") {
                 Button("Regeln anpassen …") { showRules = true }
+                    .foregroundStyle(GemTable.text)
             }
+            .gemRow()
             Section {
                 Button("Block starten") {
                     let model = BlockGameModel.newGame(
@@ -55,6 +62,7 @@ struct BlockSetupView: View {
         }
         .themedList()
         .font(.app(17, .medium))
+        .tint(GemTable.textSecondary)
         .navigationTitle("Block-Modus")
         .onAppear {
             rules = settings.lastRules
@@ -125,19 +133,21 @@ struct BlockModeView: View {
     /// Keine Karte übrig zum Aufdecken: Die App lost die Trumpffarbe aus.
     @ViewBuilder private var trumpDraw: some View {
         if let drawnTrump, drawnTrump.round == sheet.roundIndex {
-            Label("Trumpf ausgelost: \(style.naming.suitName(drawnTrump.suit))", systemImage: "dice.fill")
-                .font(.subheadline.bold())
-                .foregroundStyle(Theme.yellow)
+            HStack(spacing: 10) {
+                TrumpSymbol(suit: drawnTrump.suit, size: 26)
+                Text("Trumpf ausgelost: \(style.naming.suitName(drawnTrump.suit))")
+                    .font(.app(15, .bold))
+                    .foregroundStyle(GemTable.text)
+            }
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 Label("Keine Karte übrig – Trumpf wird ausgelost", systemImage: "dice")
-                    .font(.subheadline)
+                    .font(.app(14, .semibold))
+                    .foregroundStyle(GemTable.textSecondary)
                 Button("Trumpf auslosen") {
                     drawnTrump = (sheet.roundIndex, Suit.allCases.randomElement()!)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(Theme.yellow)
-                .foregroundStyle(Theme.onYellow)
+                .buttonStyle(SecondaryButtonStyle(height: 44))
             }
         }
     }
@@ -147,29 +157,38 @@ struct BlockModeView: View {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Runde \(sheet.roundIndex + 1) von \(sheet.schedule.count) · \(sheet.cardsThisRound) \(sheet.cardsThisRound == 1 ? "Karte" : "Karten")")
-                        .font(.headline)
-                    Label("\(model.names[sheet.dealer]) gibt", systemImage: "hand.raised.fill")
-                        .font(.subheadline)
+                        .font(.app(18, .heavy))
+                        .foregroundStyle(GemTable.text)
+                    RoundMountain(schedule: sheet.schedule, current: sheet.roundIndex, maxWidth: 200)
+                        .padding(.vertical, 2)
+                    HStack(spacing: 8) {
+                        StoneView(gem: Gem(colorIndex: sheet.dealer), size: 20, shadow: false)
+                        Text("\(model.names[sheet.dealer]) gibt")
+                            .font(.app(14, .semibold))
+                            .foregroundStyle(GemTable.text)
+                        Plaque(text: String(localized: "gibt"))
+                    }
                     if sheet.isBlindRound {
                         Label("Blinde Runde: Karte an die Stirn – nur die anderen sehen sie!", systemImage: "eye.slash")
-                            .font(.subheadline)
-                            .foregroundStyle(.purple)
+                            .font(.app(14, .semibold))
+                            .foregroundStyle(GemTable.accent)
                     }
                     if !sheet.hasTrump {
                         Label("Diese Runde ohne Trumpf", systemImage: "nosign")
-                            .font(.subheadline)
-                            .foregroundStyle(.indigo)
+                            .font(.app(14, .semibold))
+                            .foregroundStyle(GemTable.textSecondary)
                     } else if sheet.needsTrumpDraw {
                         trumpDraw
                     }
                 }
                 totalsRow
             }
+            .gemRow()
 
             Section {
                 ForEach(sheet.biddingOrder, id: \.self) { seat in
                     let forbidden = seat == sheet.dealer ? sheet.forbiddenBidForDealer : nil
-                    NumberRow(name: model.names[seat], range: 0...sheet.cardsThisRound,
+                    NumberRow(name: model.names[seat], seat: seat, range: 0...sheet.cardsThisRound,
                               disabled: forbidden, selection: $model.sheet.bids[seat])
                 }
             } header: {
@@ -179,14 +198,15 @@ struct BlockModeView: View {
                     Text("\(sheet.bidSum) von \(sheet.cardsThisRound) angesagt")
                     if let forbidden = sheet.forbiddenBidForDealer {
                         Text("Sticheregel: \(model.names[sheet.dealer]) darf nicht \(forbidden) sagen.")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(GemTable.danger)
                     }
                 }
             }
+            .gemRow()
 
             Section {
                 ForEach(sheet.biddingOrder, id: \.self) { seat in
-                    NumberRow(name: model.names[seat], range: 0...sheet.cardsThisRound,
+                    NumberRow(name: model.names[seat], seat: seat, range: 0...sheet.cardsThisRound,
                               disabled: nil, selection: $model.sheet.tricks[seat])
                 }
             } header: {
@@ -194,6 +214,7 @@ struct BlockModeView: View {
             } footer: {
                 Text("\(sheet.trickSum) von \(sheet.cardsThisRound) Stichen eingetragen")
             }
+            .gemRow()
 
             Section {
                 Button("Runde abschließen") {
@@ -217,13 +238,16 @@ struct BlockModeView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack {
                 ForEach(model.names.indices, id: \.self) { seat in
-                    VStack(spacing: 2) {
-                        Text(model.names[seat]).font(.caption).lineLimit(1)
-                        Text("\(sheet.totals[seat])").font(.headline.monospacedDigit())
+                    HStack(spacing: 6) {
+                        StoneView(gem: Gem(colorIndex: seat), size: 18, shadow: false)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(model.names[seat]).font(.app(11, .semibold)).foregroundStyle(GemTable.textSecondary).lineLimit(1)
+                            Text("\(sheet.totals[seat])").font(.app(16, .heavy).monospacedDigit()).foregroundStyle(GemTable.text)
+                        }
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .background(Theme.raised, in: .rect(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(GemTable.hairline, lineWidth: 1))
                 }
             }
         }
@@ -243,13 +267,17 @@ struct BlockModeView: View {
 /// Zahlen antippen statt tippen.
 private struct NumberRow: View {
     let name: String
+    let seat: Int
     let range: ClosedRange<Int>
     let disabled: Int?
     @Binding var selection: Int?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(name).font(.subheadline.weight(.medium))
+            HStack(spacing: 8) {
+                StoneView(gem: Gem(colorIndex: seat), size: 18, shadow: false)
+                Text(name).font(.app(14, .semibold)).foregroundStyle(GemTable.text)
+            }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(range, id: \.self) { value in
@@ -257,12 +285,15 @@ private struct NumberRow: View {
                         Button {
                             selection = selection == value ? nil : value
                         } label: {
+                            let selected = selection == value
                             Text("\(value)")
-                                .font(.body.monospacedDigit().weight(.semibold))
-                                .strikethrough(isDisabled)
+                                .font(.app(17, .heavy).monospacedDigit())
+                                .strikethrough(isDisabled, color: GemTable.danger)
                                 .frame(width: 44, height: 44)
-                                .background(selection == value ? Theme.yellow : Theme.raised, in: .circle)
-                                .foregroundStyle(selection == value ? Theme.onYellow : .white)
+                                .background(selected ? GemTable.accent : GemTable.controlFill, in: .rect(cornerRadius: 13))
+                                .overlay(RoundedRectangle(cornerRadius: 13)
+                                    .strokeBorder(selected ? .clear : GemTable.controlBorder, lineWidth: 1.5))
+                                .foregroundStyle(selected ? GemTable.onAccent : GemTable.text)
                         }
                         .buttonStyle(.plain)
                         .disabled(isDisabled)

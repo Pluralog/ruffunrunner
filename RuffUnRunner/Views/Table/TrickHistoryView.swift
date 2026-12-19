@@ -29,8 +29,8 @@ struct TrickHistoryView: View {
                         .pickerStyle(.segmented)
 
                         Text(header)
-                            .font(.app(15, .medium))
-                            .foregroundStyle(Theme.secondaryText)
+                            .font(.app(13, .semibold))
+                            .foregroundStyle(GemTable.textSecondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
 
                         if tricks.isEmpty {
@@ -49,14 +49,13 @@ struct TrickHistoryView: View {
                     .padding(16)
                 }
             }
-            .background(Theme.background.ignoresSafeArea())
-            .navigationTitle("Stiche dieser Runde")
+            .background(GemTableBackground())
+            .navigationTitle("Gespielte Stiche")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Fertig") { dismiss() }
                         .fontWeight(.bold)
-                        .foregroundStyle(Theme.yellow)
                 }
             }
         }
@@ -82,33 +81,39 @@ private struct TrickPanel: View {
     let cardWidth: CGFloat
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Stich \(number)").font(.app(18, .heavy))
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 8) {
+                Text("Stich \(number)").font(.app(17, .heavy)).foregroundStyle(GemTable.text)
                 Spacer()
-                Label(String(localized: "geht an \(displayName(trick.winner))"), systemImage: "trophy.fill")
-                    .font(.app(15, .bold))
-                    .foregroundStyle(Theme.yellow)
+                StoneView(gem: Gem(colorIndex: trick.winner), size: 20)
+                Text(String(localized: "geht an \(displayName(trick.winner))"))
+                    .font(.app(14, .bold))
+                    .foregroundStyle(trick.winner == view.seat ? GemTable.accent : Gem(colorIndex: trick.winner).textColor)
             }
             HStack(alignment: .top, spacing: 8) {
                 ForEach(Array(trick.plays.enumerated()), id: \.element.card.id) { order, play in
                     let isWinner = play.seat == trick.winner
-                    VStack(spacing: 4) {
-                        CardView(card: play.card, width: cardWidth)
+                    VStack(spacing: 6) {
+                        CardView(card: play.card, width: cardWidth, isTrump: play.card.suit == view.trump)
                             .overlay {
                                 if isWinner {
-                                    RoundedRectangle(cornerRadius: cardWidth * 0.1)
-                                        .strokeBorder(Theme.yellow, lineWidth: 3)
+                                    RoundedRectangle(cornerRadius: cardWidth * 0.1 + 1)
+                                        .strokeBorder(GemTable.accent, lineWidth: 2)
+                                        .padding(-2)
                                 }
                             }
-                        Text(play.seat == view.seat ? String(localized: "Du") : names[play.seat])
-                            .font(.app(13, isWinner ? .heavy : .semibold))
-                            .foregroundStyle(isWinner ? Theme.yellow : .white)
-                            .lineLimit(1)
+                            .cardShadow(Gem(colorIndex: play.seat), scale: cardWidth / 80)
+                        HStack(spacing: 4) {
+                            StoneView(gem: Gem(colorIndex: play.seat), size: 14, shadow: false)
+                            Text(play.seat == view.seat ? String(localized: "Du") : names[play.seat])
+                                .font(.app(12, isWinner ? .heavy : .semibold))
+                                .foregroundStyle(isWinner ? GemTable.accent : GemTable.text)
+                                .lineLimit(1)
+                        }
                         if order == 0 {
                             Text("spielt aus")
                                 .font(.app(11, .medium))
-                                .foregroundStyle(Theme.secondaryText)
+                                .foregroundStyle(GemTable.textSecondary)
                         }
                     }
                     .frame(width: cardWidth)

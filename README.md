@@ -28,6 +28,19 @@ RuffUnRunner/                App (synchronisierter Ordner, neue Dateien werden a
   Views/                      Start, Neues Spiel, Regel-Sheet, Spieltisch, Punkteblock, Endstand, Statistik, Einstellungen
 ```
 
+### Design „Edelstein“
+
+Vorlage: `Design/Spieltisch/README.md` (Spieltisch) und `Design/Herz-Ass/` (App-Icon). Umsetzung:
+
+- `Views/Theme/Theme.swift` – Farben (`GemTable`), Hintergrund, Steine (`Gem`, `StoneView`), Stich-Punkte (`GemPip`), Knöpfe
+- `Views/Table/TableLayout.swift` – Plätze auf dem Bogen und Kartenplätze für 3–6 Personen, Hoch- und Querformat
+- `Views/Cards/` – vier Kartensets (Edelsteine/Basic, zweifarbig/bunt), Rückseite immer rot
+- `Spieltisch.xcassets` – Steine, facettierte Farbsymbole, Kartenfläche (SVG)
+
+Debug-Build, für Screenshots im Simulator (Startargumente): `-demoTable 4` startet eine Solo-Partie,
+`-demoAutoplay YES` lässt einen Bot deinen Platz spielen, `-demoNoBlind YES` ohne Blinde Runde,
+`-demoLandscape YES` erzwingt Querformat, `-demoScreen settings|stats|block|rules` öffnet einen Bereich.
+
 UI, Bots und Online-Gäste bekommen immer nur eine `PlayerView`, nie den vollen Zustand. Deshalb sieht
 online niemand fremde Karten, und Bots spielen ehrlich.
 

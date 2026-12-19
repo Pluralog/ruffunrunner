@@ -42,12 +42,18 @@ struct FinalStandingsView: View {
 
     var body: some View {
         ZStack {
-            Theme.background.opacity(0.96).ignoresSafeArea()
+            GemTableBackground()
             ScrollView {
-                VStack(spacing: 18) {
-                    Text("Endstand")
-                        .font(.app(34, .heavy))
-                        .foregroundStyle(Theme.yellow)
+                VStack(spacing: 20) {
+                    VStack(spacing: 2) {
+                        Text("Endstand")
+                            .font(.app(32, .heavy))
+                            .foregroundStyle(GemTable.text)
+                        Text(winnerLine)
+                            .font(.app(15, .semibold))
+                            .foregroundStyle(GemTable.textSecondary)
+                    }
+                    .padding(.top, 8)
 
                     if verticalSizeClass == .compact {
                         HStack(alignment: .top, spacing: 16) {
@@ -60,14 +66,14 @@ struct FinalStandingsView: View {
                     }
 
                     if !achievements.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 12) {
                             SectionTitle("Neue Erfolge")
                             ForEach(achievements) { achievement in
                                 HStack(spacing: 12) {
-                                    Avatar(name: "", colorIndex: 0, systemImage: achievement.systemImage, size: 44)
+                                    IconBadge(systemImage: achievement.systemImage, size: 44, prominent: true)
                                     VStack(alignment: .leading) {
-                                        Text(achievement.title).font(.app(18, .bold))
-                                        Text(achievement.detail).font(.app(14, .medium)).foregroundStyle(Theme.secondaryText)
+                                        Text(achievement.title).font(.app(17, .bold)).foregroundStyle(GemTable.text)
+                                        Text(achievement.detail).font(.app(13, .medium)).foregroundStyle(GemTable.textSecondary)
                                     }
                                 }
                             }
@@ -80,11 +86,8 @@ struct FinalStandingsView: View {
                         if let shareImage {
                             ShareLink(item: shareImage, preview: SharePreview("Ruff un Runner – Endstand", image: shareImage)) {
                                 Label("Teilen", systemImage: "square.and.arrow.up")
-                                    .font(.app(20))
-                                    .frame(maxWidth: .infinity, minHeight: 56)
-                                    .background(Theme.raised, in: .capsule)
-                                    .foregroundStyle(.white)
                             }
+                            .buttonStyle(SecondaryButtonStyle())
                         }
                         Button("Fertig", action: onDone)
                             .buttonStyle(PrimaryButtonStyle())
@@ -95,6 +98,14 @@ struct FinalStandingsView: View {
             }
         }
         .task { renderShareImage() }
+    }
+
+    private var winnerLine: String {
+        let winners = ranking.filter { $0.place == 1 }.map(\.seat)
+        if winners == [highlightSeat] { return String(localized: "Du hast gewonnen!") }
+        let list = winners.map { $0 == highlightSeat ? String(localized: "Du") : names[$0] }
+            .formatted(.list(type: .and))
+        return winners.count == 1 ? String(localized: "\(list) gewinnt") : String(localized: "\(list) gewinnen gemeinsam")
     }
 
     private var standings: some View {
@@ -108,14 +119,17 @@ struct FinalStandingsView: View {
     }
 
     private func renderShareImage() {
-        let card = VStack(spacing: 12) {
-            Text("Ruff un Runner").font(.app(30, .heavy)).foregroundStyle(Theme.yellow)
+        let card = VStack(spacing: 14) {
+            HStack(spacing: 10) {
+                Image(.logoCard).resizable().scaledToFit().frame(height: 40)
+                Text("Ruff un Runner").font(.app(28, .heavy)).foregroundStyle(GemTable.text)
+            }
             StandingsList(names: names, ranking: ranking, totals: totals, highlightSeat: highlightSeat)
             ScoreChart(names: names, results: results).frame(height: 180)
         }
         .padding(24)
         .frame(width: 420)
-        .background(Theme.background)
+        .background(GemTableBackground())
         .environment(\.colorScheme, .dark)
 
         let renderer = ImageRenderer(content: card)
@@ -133,63 +147,78 @@ private struct StandingsList: View {
     let highlightSeat: Int?
 
     var body: some View {
-        VStack(spacing: 6) {
-            ForEach(ranking, id: \.seat) { entry in
+        VStack(spacing: 0) {
+            ForEach(Array(ranking.enumerated()), id: \.element.seat) { index, entry in
+                if index > 0 { Hairline() }
+                let isMe = entry.seat == highlightSeat
                 HStack(spacing: 12) {
-                    Text(medal(entry.place)).font(.app(26)).frame(width: 40)
-                    Text(names[entry.seat])
-                        .font(.app(20, entry.seat == highlightSeat ? .heavy : .semibold))
-                        .foregroundStyle(entry.seat == highlightSeat ? Theme.yellow : .white)
+                    Text("\(entry.place).")
+                        .font(.app(17, .heavy).monospacedDigit())
+                        .foregroundStyle(entry.place == 1 ? GemTable.accent : GemTable.textSecondary)
+                        .frame(width: 28, alignment: .leading)
+                    StoneView(gem: Gem(colorIndex: entry.seat), size: entry.place == 1 ? 36 : 30)
+                        .frame(width: 36)
+                    Text(isMe ? String(localized: "Du") : names[entry.seat])
+                        .font(.app(19, isMe ? .heavy : .semibold))
+                        .foregroundStyle(isMe ? GemTable.accent : GemTable.text)
+                        .lineLimit(1)
                     Spacer()
-                    Text("\(totals[entry.seat])").font(.app(24, .heavy).monospacedDigit())
+                    Text("\(totals[entry.seat])")
+                        .font(.app(24, .heavy).monospacedDigit())
+                        .foregroundStyle(GemTable.text)
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 16)
                 .padding(.vertical, 10)
-                .background(Theme.panel, in: .rect(cornerRadius: 18))
+                .accessibilityElement(children: .combine)
             }
         }
-    }
-
-    private func medal(_ place: Int) -> String {
-        switch place {
-        case 1: "🥇"
-        case 2: "🥈"
-        case 3: "🥉"
-        default: "\(place)."
-        }
+        .padding(.vertical, 4)
+        .background(GemTable.controlFill, in: .rect(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(GemTable.hairline, lineWidth: 1))
     }
 }
 
-/// Punkteverlauf als Linie pro Person.
+/// Punkteverlauf als Linie pro Person, in der Farbe ihres Steins.
 struct ScoreChart: View {
     let names: [String]
     let results: [RoundResult]
 
     private struct Point: Identifiable {
         let round: Int
+        let seat: Int
         let name: String
         let total: Int
-        var id: String { "\(name)-\(round)" }
+        var id: String { "\(seat)-\(round)" }
     }
 
     private var points: [Point] {
         var running = Array(repeating: 0, count: names.count)
-        var points = names.map { Point(round: 0, name: $0, total: 0) }
+        var points = names.indices.map { Point(round: 0, seat: $0, name: names[$0], total: 0) }
         for result in results {
             for seat in names.indices {
                 running[seat] += result.points[seat]
-                points.append(Point(round: result.roundIndex + 1, name: names[seat], total: running[seat]))
+                points.append(Point(round: result.roundIndex + 1, seat: seat, name: names[seat], total: running[seat]))
             }
         }
         return points
     }
 
+    /// Gleiche Namen würden im Diagramm zusammenfallen – deshalb mit Platznummer, falls nötig.
+    private var labels: [String] {
+        names.enumerated().map { index, name in
+            names.filter { $0 == name }.count > 1 ? "\(name) (\(index + 1))" : name
+        }
+    }
+
     var body: some View {
+        let labels = labels
         Chart(points) { point in
             LineMark(x: .value("Runde", point.round), y: .value("Punkte", point.total))
-                .foregroundStyle(by: .value("Person", point.name))
+                .foregroundStyle(by: .value("Person", labels[point.seat]))
                 .interpolationMethod(.monotone)
+                .lineStyle(StrokeStyle(lineWidth: 2.5))
         }
+        .chartForegroundStyleScale(domain: labels, range: names.indices.map { Gem(colorIndex: $0).textColor })
         .chartXAxisLabel("Runde")
         .chartLegend(position: .bottom)
     }

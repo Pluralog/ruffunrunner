@@ -1,35 +1,67 @@
 import RuffEngine
 import SwiftUI
 
-/// Spieltisch für Hoch- und Querformat – das iPhone kann jederzeit gedreht werden.
+/// Koordinatenraum des Tisches (Ziel für den abgeräumten Stich).
+private let gemTableRootSpace = "gem-table-root"
+
+/// Spieltisch „Edelstein“ für Hoch- und Querformat – das iPhone kann jederzeit gedreht werden.
 ///
-/// Querformat: oben die Gegner, Mitte Rundeninfo · Stich/Ansage · eigener Platz, unten die Hand.
-/// Hochformat: oben Rundeninfo, darunter die Gegner, Mitte Stich/Ansage, unten eigener Platz und Hand.
-/// Die Hand ist in jeder Phase sichtbar – auch beim Ansagen.
+/// Jede Person hat einen festen Platz: Du sitzt unten, die anderen im Uhrzeigersinn auf einem Bogen darüber.
+/// Eine gespielte Karte liegt vor dem Platz der Person, die sie gespielt hat.
+/// Hochformat: Kopfzeile · Info-Leiste · Tisch · Statuszeile · Hand · Du-Leiste.
+/// Querformat: links Knöpfe, Info und Du-Box; rechts Tisch und Hand.
 struct GameTableView<Driver: TableDriver>: View {
     let driver: Driver
     let onExit: () -> Void
 
     @Environment(AppSettings.self) private var settings
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var cardSpace
     @State private var showScorePad = false
     @State private var showTricks = false
     @State private var confirmExit = false
     @State private var clearedTrick = TrickKey(round: -1, count: 0)
-    @State private var collecting = false
+    @State private var collectStage = CollectStage.none
+    @State private var winnerPulse = false
+    @State private var bidSelection: Int?
+    @State private var tableFrame: CGRect = .zero
+    @State private var myBarFrame: CGRect = .zero
 
     struct TrickKey: Hashable {
         let round: Int
         let count: Int
     }
 
-    private var isLandscape: Bool { verticalSizeClass == .compact }
+    /// Abräumen eines entschiedenen Stichs: halten → in der Mitte sammeln → zum Gewinner.
+    enum CollectStage {
+        case none, gather, fly
+    }
+
+    /// Querformat nach Seitenverhältnis – so bekommt auch das iPad quer das Querformat-Layout.
+    @State private var screenSize: CGSize = .zero
+    private var isLandscape: Bool { screenSize.width > screenSize.height }
+    /// Auf großen Flächen (iPad) wachsen Hand und Tisch mit.
+    private var growth: CGFloat {
+        guard screenSize != .zero else { return 1 }
+        let short = min(screenSize.width, screenSize.height)
+        return min(1.5, max(1, short / (isLandscape ? 390 : 400)))
+    }
+    private var style: CardStyle { settings.cardSet.style }
 
     var body: some View {
         let view = driver.view
+        feedback(chrome(view), view: view)
+            .onAppear { Orientation.allowRotation() }
+            .onDisappear { Orientation.lockPortrait() }
+            .statusBarHidden(verticalSizeClass == .compact)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { screenSize = $0 }
+            .persistentSystemOverlays(.hidden)
+    }
+
+    private func chrome(_ view: PlayerView) -> some View {
         ZStack {
-            Rectangle().fill(settings.table.background).ignoresSafeArea()
+            GemTableBackground()
 
             Group {
                 if isLandscape {
@@ -39,11 +71,12 @@ struct GameTableView<Driver: TableDriver>: View {
                 }
             }
             .animation(.snappy, value: isLandscape)
+            .animation(.snappy, value: view.phase)
 
             overlays(view)
         }
-        .environment(\.cardStyle, settings.cardSet.style(for: view.deckKind))
-        .environment(\.cardBack, settings.cardBack)
+        .coordinateSpace(.named(gemTableRootSpace))
+        .environment(\.cardStyle, style)
         .sheet(isPresented: $showScorePad) {
             ScorePadView(names: driver.playerNames, results: view.results, schedule: view.schedule,
                          highlightSeat: view.seat, currentBids: view.bids, currentRound: view.roundIndex)
@@ -52,7 +85,7 @@ struct GameTableView<Driver: TableDriver>: View {
         }
         .sheet(isPresented: $showTricks) {
             TrickHistoryView(view: view, names: driver.playerNames)
-                .environment(\.cardStyle, settings.cardSet.style(for: view.deckKind))
+                .environment(\.cardStyle, style)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
@@ -68,92 +101,236 @@ struct GameTableView<Driver: TableDriver>: View {
         .task(id: TrickKey(round: view.roundIndex, count: view.completedTricks.count)) {
             await collectTrick(view)
         }
+    }
+
+    private func feedback(_ content: some View, view: PlayerView) -> some View {
+        content
+        .onChange(of: view.roundIndex) { bidSelection = nil }
         .onChange(of: view.playedCards.count) { old, new in
-            guard new > old, let play = view.currentTrick.last ?? view.completedTricks.last?.plays.last else { return }
-            let name = driver.playerNames[play.seat]
-            let card = settings.cardSet.style(for: view.deckKind).naming.cardName(play.card)
-            AccessibilityNotification.Announcement("\(name): \(card)").post()
+            if new > old { announceLastPlay(view) }
         }
-        .sensoryFeedback(.impact(weight: .medium), trigger: view.tricksWon[view.seat]) { old, new in
-            settings.hapticsEnabled && new > old
+        // Haptik: leichter Impuls beim eigenen Ausspielen, Warnung beim Überziehen,
+        // Erfolg, wenn die eigene Ansage am Rundenende erfüllt ist.
+        .sensoryFeedback(.impact(weight: .light), trigger: view.playedCards.count) { old, new in
+            settings.hapticsEnabled && new > old && lastPlay(view)?.seat == view.seat
+        }
+        .sensoryFeedback(.warning, trigger: view.tricksWon[view.seat]) { old, new in
+            isOverbid(view, old: old, new: new)
         }
         .sensoryFeedback(.success, trigger: view.results.count) { old, new in
             settings.hapticsEnabled && new > old && view.results.last?.hit(view.seat) == true
         }
-        .onAppear { Orientation.allowRotation() }
-        .onDisappear { Orientation.lockPortrait() }
-        .statusBarHidden(isLandscape)
-        .persistentSystemOverlays(.hidden)
     }
 
-    // MARK: Layouts
+    private func isOverbid(_ view: PlayerView, old: Int, new: Int) -> Bool {
+        guard settings.hapticsEnabled, new > old, let bid = view.myBid else { return false }
+        return new == bid + 1
+    }
 
-    private func landscapeLayout(_ view: PlayerView) -> some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 10) {
-                exitButton
-                HStack(spacing: 8) {
-                    ForEach(opponents(view), id: \.self) { seat in
-                        OpponentChip(view: view, seat: seat, name: driver.playerNames[seat], avatarSymbol: driver.avatarSymbols[seat])
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                tricksButton(view)
-                scorePadButton
-            }
-            HStack(alignment: .center, spacing: 12) {
-                RoundInfoPanel(view: view, dealerName: driver.playerNames[view.dealer])
-                    .frame(width: 150)
-                centerArea(view, compact: true)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                MySeatPanel(view: view, name: driver.playerNames[view.seat])
-                    .frame(width: 150)
-            }
-            .frame(maxHeight: .infinity)
-            hand(view)
-                .frame(height: 124)
+    private func announceLastPlay(_ view: PlayerView) {
+        guard let play = lastPlay(view) else { return }
+        let name: String = play.seat == view.seat ? String(localized: "Du") : driver.playerNames[play.seat]
+        var text: String = name + ": " + style.naming.cardName(play.card)
+        if view.currentTrick.count > 1, view.leadingSeat == play.seat {
+            text += String(localized: ", führt")
         }
-        .padding(.horizontal, 8)
-        .padding(.top, 6)
+        AccessibilityNotification.Announcement(text).post()
     }
+
+    private func lastPlay(_ view: PlayerView) -> Play? {
+        view.currentTrick.last ?? view.completedTricks.last?.plays.last
+    }
+
+    private var myBidding: Bool { driver.view.phase == .bidding && driver.view.isMyTurn }
+    private var myTrumpChoice: Bool { driver.view.phase == .choosingTrump && driver.view.isMyTurn }
+
+    // MARK: Hochformat
 
     private func portraitLayout(_ view: PlayerView) -> some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 0) {
+            header(view)
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+            InfoBar(view: view)
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+
+            if myBidding || myTrumpChoice {
+                tableArea(view, showsCards: false, compact: true)
+                    .frame(height: 228)
+                Group {
+                    if myBidding {
+                        BidPanel(view: view, selection: $bidSelection) { value in
+                            withAnimation(.snappy) { driver.perform(.bid(seat: view.seat, value: value)) }
+                        }
+                    } else {
+                        TrumpChooserView { suit in
+                            withAnimation(.snappy) { driver.perform(.chooseTrump(seat: view.seat, suit: suit)) }
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                Spacer(minLength: 8)
+                hand(view, cardWidth: 56 * growth, maxStep: 44 * growth)
+                    .padding(.horizontal, 16)
+                orderNote(view)
+                    .padding(.vertical, 8)
+            } else {
+                tableArea(view, showsCards: view.phase != .bidding && view.phase != .choosingTrump)
+                    .frame(maxHeight: .infinity)
+                StatusLine(status: status(view))
+                    .padding(.horizontal, 16)
+                hand(view, cardWidth: 74 * growth, maxStep: 42 * growth)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                MySeatBar(view: view)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(gemTableRootSpace)) } action: { myBarFrame = $0 }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 10)
+                    .padding(.bottom, 4)
+            }
+        }
+    }
+
+    private func header(_ view: PlayerView) -> some View {
+        ZStack {
             HStack(spacing: 10) {
-                exitButton
-                RoundInfoBar(view: view)
-                    .frame(maxWidth: .infinity)
+                backButton
+                Spacer()
                 tricksButton(view)
                 scorePadButton
             }
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                ForEach(opponents(view), id: \.self) { seat in
-                    OpponentChip(view: view, seat: seat, name: driver.playerNames[seat], avatarSymbol: driver.avatarSymbols[seat])
-                }
+            VStack(spacing: 1) {
+                Text("Runde \(view.roundIndex + 1) / \(view.roundCount)")
+                    .font(.app(18, .heavy))
+                    .foregroundStyle(GemTable.text)
+                Text(phaseSubtitle(view))
+                    .font(.app(12, .semibold))
+                    .foregroundStyle(GemTable.textSecondary)
             }
-            centerArea(view, compact: false)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            MySeatBar(view: view, name: driver.playerNames[view.seat])
-            hand(view)
-                .frame(height: 150)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 4)
+        .frame(height: 44)
     }
 
-    private func opponents(_ view: PlayerView) -> [Int] {
-        (1..<view.playerCount).map { view.seat(after: view.seat, by: $0) }
+    private func phaseSubtitle(_ view: PlayerView) -> String {
+        switch view.phase {
+        case .choosingTrump: String(localized: "Trumpf wählen")
+        case .bidding: String(localized: "Ansage")
+        case .playing: String(localized: "Stich \(min(view.completedTricks.count + 1, view.cardsThisRound)) von \(view.cardsThisRound)")
+        case .roundOver, .gameOver: String(localized: "Rundenende")
+        }
     }
 
-    private var exitButton: some View {
-        CircleIconButton(systemImage: "chevron.left", size: 48, label: "Partie verlassen") {
+    /// „Du bist als Zweites dran“ – unter der Hand während der Ansage.
+    private func orderNote(_ view: PlayerView) -> some View {
+        let order = view.biddingOrder
+        let position = order.firstIndex(of: view.seat) ?? 0
+        let text: String = if view.phase == .choosingTrump {
+            String(localized: "Du gibst und wählst Trumpf")
+        } else if view.seat == view.dealer {
+            String(localized: "Du sagst als Letztes an")
+        } else {
+            String(localized: "Du bist als \(Self.ordinal(position)) dran")
+        }
+        return HStack(spacing: 8) {
+            StoneView(gem: Gem(colorIndex: view.seat), size: 20)
+            Text(text)
+                .font(.app(13, .semibold))
+                .foregroundStyle(GemTable.textSecondary)
+        }
+    }
+
+    private static func ordinal(_ index: Int) -> String {
+        switch index {
+        case 0: String(localized: "Erstes")
+        case 1: String(localized: "Zweites")
+        case 2: String(localized: "Drittes")
+        case 3: String(localized: "Viertes")
+        case 4: String(localized: "Fünftes")
+        default: String(localized: "Sechstes")
+        }
+    }
+
+    // MARK: Querformat
+
+    private func landscapeLayout(_ view: PlayerView) -> some View {
+        HStack(spacing: 12) {
+            leftColumn(view)
+                .frame(width: 156 * min(growth, 1.25))
+            VStack(spacing: 0) {
+                if myBidding || myTrumpChoice {
+                    HStack(alignment: .center, spacing: 12) {
+                        tableArea(view, showsCards: false, compact: true, landscape: true)
+                        Group {
+                            if myBidding {
+                                BidPanel(view: view, selection: $bidSelection, compact: true) { value in
+                                    withAnimation(.snappy) { driver.perform(.bid(seat: view.seat, value: value)) }
+                                }
+                            } else {
+                                TrumpChooserView { suit in
+                                    withAnimation(.snappy) { driver.perform(.chooseTrump(seat: view.seat, suit: suit)) }
+                                }
+                            }
+                        }
+                        .frame(width: myTrumpChoice ? 330 : 280)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                    }
+                    .frame(maxHeight: .infinity)
+                } else {
+                    tableArea(view, showsCards: view.phase != .bidding && view.phase != .choosingTrump, landscape: true)
+                        .frame(maxHeight: .infinity)
+                }
+                hand(view, cardWidth: 66 * growth, maxStep: 50 * growth)
+                    .padding(.horizontal, 20)
+            }
+        }
+        .padding(.horizontal, 4)
+        .padding(.top, 10)
+    }
+
+    private func leftColumn(_ view: PlayerView) -> some View {
+        let current = status(view)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                backButton
+                tricksButton(view)
+                scorePadButton
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Runde \(view.roundIndex + 1) / \(view.roundCount)")
+                    .font(.app(18, .heavy))
+                    .foregroundStyle(GemTable.text)
+                Text(phaseSubtitle(view))
+                    .font(.app(12, .semibold))
+                    .foregroundStyle(GemTable.textSecondary)
+            }
+            .accessibilityElement(children: .combine)
+            RoundMountain(schedule: view.schedule, current: view.roundIndex, maxWidth: 150)
+                .accessibilityHidden(true)
+            Hairline()
+            TrumpCell(view: view)
+            BalanceCell(view: view, alignment: .leading)
+            Spacer(minLength: 4)
+            MySeatBar(view: view, compact: true, statusTitle: current?.title, statusDetail: current?.detail)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(gemTableRootSpace)) } action: { myBarFrame = $0 }
+                .padding(.bottom, 6)
+        }
+    }
+
+    // MARK: Knöpfe
+
+    private var backButton: some View {
+        CircleIconButton(systemImage: "chevron.left", label: "Zurück") {
             confirmExit = true
         }
     }
 
-    /// Letzten Stich / alle Stiche dieser Runde ansehen.
     private func tricksButton(_ view: PlayerView) -> some View {
-        CircleIconButton(systemImage: "rectangle.stack.fill", size: 48, label: "Stiche ansehen") {
+        CircleIconButton(systemImage: "rectangle.stack", label: "Gespielte Stiche") {
             showTricks = true
         }
         .disabled(view.completedTricks.isEmpty)
@@ -161,36 +338,144 @@ struct GameTableView<Driver: TableDriver>: View {
     }
 
     private var scorePadButton: some View {
-        CircleIconButton(systemImage: "list.number", size: 48, label: "Punkteblock") {
+        CircleIconButton(systemImage: "list.bullet", label: "Punkteblock") {
             showScorePad = true
         }
     }
 
-    // MARK: Mitte
+    // MARK: Tisch
 
-    @ViewBuilder
-    private func centerArea(_ view: PlayerView, compact: Bool) -> some View {
-        switch view.phase {
-        case .bidding where view.isMyTurn:
-            BidPanel(view: view, names: driver.playerNames, compact: compact) { value in
-                withAnimation(.snappy) { driver.perform(.bid(seat: view.seat, value: value)) }
-            }
-            .id(view.roundIndex)
-            .frame(maxHeight: .infinity, alignment: compact ? .center : .bottom)
-            .transition(.scale(scale: 0.95).combined(with: .opacity))
-        case .choosingTrump where view.isMyTurn:
-            TrumpChooserView(naming: settings.cardSet.style(for: view.deckKind).naming) { suit in
-                driver.perform(.chooseTrump(seat: view.seat, suit: suit))
-            }
-        default:
-            VStack(spacing: 8) {
-                trickRow(view)
-                    .frame(maxHeight: compact ? .infinity : 170)
-                StatusLine(view: view, names: driver.playerNames, message: driver.statusMessage)
-            }
-            .frame(maxHeight: .infinity)
-        }
+    private func opponents(_ view: PlayerView) -> [Int] {
+        (1..<view.playerCount).map { view.seat(after: view.seat, by: $0) }
     }
+
+    private func status(_ view: PlayerView) -> TableStatus? {
+        let trick = displayedTrick(view)
+        let decided = trick.winner.flatMap { _ in view.completedTricks.last }
+        return TableStatus.make(view: view, names: driver.playerNames, decidedTrick: decided,
+                                message: driver.statusMessage, style: style)
+    }
+
+    /// - Parameters:
+    ///   - showsCards: Kartenplätze und gespielte Karten zeigen (nicht während der Ansage).
+    ///   - compact: Nur die Plätze auf einem flachen Bogen – wenn das Ansage-Panel Platz braucht.
+    private func tableArea(_ view: PlayerView, showsCards: Bool, compact: Bool = false, landscape: Bool = false) -> some View {
+        GeometryReader { geometry in
+            let layout = TableLayout.make(size: geometry.size, me: view.seat, opponents: opponents(view),
+                                          landscape: landscape, showsCards: !compact, growth: growth)
+            ZStack {
+                if !compact {
+                    Ellipse()
+                        .strokeBorder(GemTable.ring, lineWidth: 1)
+                        .frame(width: layout.ringRadii.width * 2, height: layout.ringRadii.height * 2)
+                        .position(layout.center)
+                        .accessibilityHidden(true)
+                }
+
+                if showsCards {
+                    ForEach(Array(layout.cardPoints.keys).sorted(), id: \.self) { seat in
+                        CardSlot(gem: Gem(colorIndex: seat), width: layout.cardWidth)
+                            .position(layout.cardPoints[seat]!)
+                    }
+                }
+
+                ForEach(opponents(view), id: \.self) { seat in
+                    if let point = layout.seatPoints[seat] {
+                        SeatView(view: view, seat: seat, name: driver.playerNames[seat], layout: layout)
+                            .position(point)
+                    }
+                }
+
+                if !showsCards && view.phase == .bidding {
+                    TrickAllocationBar(view: view, preview: view.isMyTurn ? bidSelection : nil,
+                                       maxWidth: max(80, min(200, geometry.size.width - layout.seatWidth * 2 - 16)))
+                        .position(layout.focus)
+                        .transition(.opacity)
+                }
+
+                if showsCards {
+                    trickCards(view, layout: layout, size: geometry.size)
+                }
+            }
+        }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(gemTableRootSpace)) } action: { tableFrame = $0 }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// Gespielte Karten vor den Plätzen; ein entschiedener Stich wandert danach zum Gewinner.
+    private func trickCards(_ view: PlayerView, layout: TableLayout, size: CGSize) -> some View {
+        let trick = displayedTrick(view)
+        let decided = trick.winner != nil
+        let leader = trick.winner ?? view.leadingSeat
+        let stage = decided ? collectStage : .none
+        let middle = CGFloat(trick.plays.count - 1) / 2
+        let target = collectTarget(for: trick.winner, view: view, layout: layout, size: size)
+
+        return ZStack {
+            ForEach(Array(trick.plays.enumerated()), id: \.element.card.id) { index, play in
+                let slot = layout.cardPoints[play.seat] ?? layout.center
+                let isLeader = play.seat == leader
+                let fan = CGFloat(index) - middle
+                let position: CGPoint = switch stage {
+                case .none: slot
+                case .gather: CGPoint(x: layout.focus.x + fan * layout.cardWidth * 0.14, y: layout.focus.y + abs(fan) * 2)
+                case .fly: target
+                }
+                PlayedCardView(card: play.card, width: layout.cardWidth, isTrump: play.card.suit == view.trump,
+                               gem: Gem(colorIndex: play.seat), isLeader: isLeader && stage == .none,
+                               pulse: isLeader && decided && winnerPulse)
+                    .matchedGeometryEffect(id: play.card.id, in: cardSpace)
+                    .rotationEffect(.degrees(stage == .none ? 0 : Double(fan) * 4))
+                    .scaleEffect(stage == .fly ? layout.stoneSize / max(layout.cardWidth, 1) * 0.8 : 1)
+                    .opacity(stage == .fly ? 0 : 1)
+                    .position(position)
+                    .zIndex(isLeader && stage == .none ? 50 : Double(index))
+                    .transition(insertion(for: play, slot: slot, layout: layout, view: view))
+            }
+        }
+        .animation(.easeOut(duration: 0.3), value: view.currentTrick)
+        .animation(.easeInOut(duration: 0.2), value: leader)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(trickAccessibilityText(trick, leader: leader, view: view))
+    }
+
+    private func insertion(for play: Play, slot: CGPoint, layout: TableLayout, view: PlayerView) -> AnyTransition {
+        if reduceMotion { return .opacity }
+        if play.seat == view.seat { return .opacity.animation(.spring(response: 0.35, dampingFraction: 0.85)) }
+        let from = layout.seatPoints[play.seat] ?? slot
+        return .asymmetric(
+            insertion: .modifier(active: FlyIn(offset: CGSize(width: from.x - slot.x, height: from.y - slot.y), scale: 0.6, opacity: 0),
+                                 identity: FlyIn(offset: .zero, scale: 1, opacity: 1)),
+            removal: .opacity
+        )
+    }
+
+    /// Ziel des abgeräumten Stapels: der Stein der Person, die den Stich gemacht hat, bzw. deine Du-Leiste.
+    private func collectTarget(for winner: Int?, view: PlayerView, layout: TableLayout, size: CGSize) -> CGPoint {
+        guard let winner else { return layout.center }
+        if winner != view.seat, let point = layout.seatPoints[winner] {
+            return CGPoint(x: point.x, y: point.y - layout.seatWidth * 0.12)
+        }
+        if myBarFrame != .zero, tableFrame != .zero {
+            let anchor = isLandscape ? CGPoint(x: myBarFrame.minX + 30, y: myBarFrame.minY + 30)
+                : CGPoint(x: myBarFrame.minX + 36, y: myBarFrame.midY)
+            return CGPoint(x: anchor.x - tableFrame.minX, y: anchor.y - tableFrame.minY)
+        }
+        return CGPoint(x: layout.center.x, y: size.height + 120)
+    }
+
+    private func trickAccessibilityText(_ trick: (plays: [Play], winner: Int?), leader: Int?, view: PlayerView) -> String {
+        guard !trick.plays.isEmpty else { return String(localized: "Stich: noch keine Karte") }
+        let parts = trick.plays.map { play in
+            let name = play.seat == view.seat ? String(localized: "Du") : driver.playerNames[play.seat]
+            var text = "\(name) \(style.naming.cardName(play.card))"
+            if play.seat == leader { text += trick.winner == nil ? String(localized: ", führt") : String(localized: ", nimmt den Stich") }
+            return text
+        }
+        return String(localized: "Stich: ") + parts.joined(separator: ". ")
+    }
+
+    // MARK: Stich abräumen
 
     /// Zuletzt abgeschlossener Stich wird kurz gezeigt und dann zum Gewinner geschoben.
     private func displayedTrick(_ view: PlayerView) -> (plays: [Play], winner: Int?) {
@@ -206,78 +491,67 @@ struct GameTableView<Driver: TableDriver>: View {
         view.completedTricks.isEmpty || clearedTrick == TrickKey(round: view.roundIndex, count: view.completedTricks.count)
     }
 
+    /// Gewinnerkarte 0,6 s halten (Rand pulsiert einmal), Karten in der Mitte sammeln (0,25 s),
+    /// dann zum Platz der Person, die den Stich gemacht hat (0,45 s). Beim schnellen Bot-Tempo kürzer,
+    /// damit die Bewegung fertig ist, bevor der nächste Stich beginnt.
     private func collectTrick(_ view: PlayerView) async {
+        collectStage = .none
+        winnerPulse = false
         guard !view.completedTricks.isEmpty else { return }
         let key = TrickKey(round: view.roundIndex, count: view.completedTricks.count)
-        try? await Task.sleep(for: .milliseconds(1000))
-        guard !Task.isCancelled else { return }
-        withAnimation(.easeIn(duration: 0.3)) { collecting = true }
-        try? await Task.sleep(for: .milliseconds(320))
-        clearedTrick = key
-        collecting = false
-    }
-
-    private func trickRow(_ view: PlayerView) -> some View {
-        let trick = displayedTrick(view)
-        let winnerIsMe = trick.winner == view.seat
-        return GeometryReader { geometry in
-            let cardWidth = max(0, min(80, (geometry.size.height - 24) / CardView.aspectRatio,
-                                       (geometry.size.width - 8 * 5) / CGFloat(view.playerCount)))
-            HStack(spacing: 8) {
-                ForEach(trick.plays, id: \.card.id) { play in
-                    let isWinner = trick.winner == play.seat
-                    VStack(spacing: 4) {
-                        CardView(card: play.card, width: cardWidth)
-                            .overlay {
-                                if isWinner && !collecting {
-                                    RoundedRectangle(cornerRadius: cardWidth * 0.1)
-                                        .strokeBorder(Theme.yellow, lineWidth: 4)
-                                }
-                            }
-                            .matchedGeometryEffect(id: play.card.id, in: cardSpace)
-                        Text(play.seat == view.seat ? String(localized: "Du") : driver.playerNames[play.seat])
-                            .font(.app(13, isWinner ? .heavy : .semibold))
-                            .foregroundStyle(isWinner ? Theme.yellow : Theme.secondaryText)
-                            .lineLimit(1)
-                    }
-                    .offset(y: collecting ? (winnerIsMe ? 160 : -160) : 0)
-                    .scaleEffect(collecting ? 0.5 : 1)
-                    .opacity(collecting ? 0 : 1)
-                    .transition(.asymmetric(
-                        insertion: play.seat == view.seat ? .identity : .move(edge: .top).combined(with: .opacity),
-                        removal: .opacity
-                    ))
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .animation(.spring(duration: 0.35), value: view.currentTrick)
+        let scale = settings.botSpeed.trickAnimationScale
+        func pause(_ seconds: Double) async -> Bool {
+            try? await Task.sleep(for: .milliseconds(Int(seconds * scale * 1000)))
+            return !Task.isCancelled
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Stich")
+
+        if reduceMotion {
+            guard await pause(0.9) else { return }
+            withAnimation(.easeOut(duration: 0.2)) { clearedTrick = key }
+            return
+        }
+
+        withAnimation(.easeOut(duration: 0.15 * scale)) { winnerPulse = true }
+        guard await pause(0.15) else { return }
+        withAnimation(.easeIn(duration: 0.2 * scale)) { winnerPulse = false }
+        guard await pause(0.45) else { return }
+        withAnimation(.easeInOut(duration: 0.25 * scale)) { collectStage = .gather }
+        guard await pause(0.25) else { return }
+        withAnimation(.easeInOut(duration: 0.45 * scale)) { collectStage = .fly }
+        guard await pause(0.45) else { return }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            clearedTrick = key
+            collectStage = .none
+        }
     }
 
     // MARK: Hand
 
     @ViewBuilder
-    private func hand(_ view: PlayerView) -> some View {
-        if view.isBlindRound && [.choosingTrump, .bidding, .playing].contains(view.phase) {
-            BlindHandView(view: view) {
-                withAnimation(.spring(duration: 0.4)) { driver.perform(.playHidden(seat: view.seat)) }
-            }
-        } else {
-            HandView(
-                cards: sortedHand(view),
-                legal: Set(view.legalCards),
-                isActive: view.isMyTurn && view.phase == .playing,
-                namespace: cardSpace
-            ) { card in
-                withAnimation(.spring(duration: 0.4)) { driver.perform(.play(seat: view.seat, card: card)) }
+    private func hand(_ view: PlayerView, cardWidth: CGFloat, maxStep: CGFloat) -> some View {
+        Group {
+            if view.isBlindRound && view.isLivePhase {
+                BlindHandView(view: view, cardWidth: cardWidth) {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { driver.perform(.playHidden(seat: view.seat)) }
+                }
+            } else {
+                HandView(
+                    cards: view.hand.sortedForDisplay(rules: view.rules),
+                    legal: Set(view.legalCards),
+                    isActive: view.isMyTurn && view.phase == .playing,
+                    trump: view.trump,
+                    gem: Gem(colorIndex: view.seat),
+                    cardWidth: cardWidth,
+                    maxStep: maxStep,
+                    namespace: cardSpace
+                ) { card in
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { driver.perform(.play(seat: view.seat, card: card)) }
+                }
             }
         }
-    }
-
-    private func sortedHand(_ view: PlayerView) -> [Card] {
-        view.hand.sortedForDisplay(rules: view.rules)
+        .frame(height: HandView.height(cardWidth: cardWidth))
     }
 
     // MARK: Overlays
@@ -288,23 +562,76 @@ struct GameTableView<Driver: TableDriver>: View {
         case .roundOver where isTrickCleared(view):
             ZStack {
                 // Abdunkeln, aber Zurück- und Punkteblock-Knopf bleiben bedienbar.
-                Color.black.opacity(0.45).ignoresSafeArea().allowsHitTesting(false)
-                RoundSummaryView(view: view, names: driver.playerNames, canContinue: driver.canStartNextRound,
-                                 onLeave: { confirmExit = true },
-                                 onShowTricks: { showTricks = true }) {
-                    withAnimation { driver.perform(.startNextRound) }
+                Color.black.opacity(0.5).ignoresSafeArea().allowsHitTesting(false)
+                ScrollView {
+                    RoundSummaryView(view: view, names: driver.playerNames, canContinue: driver.canStartNextRound,
+                                     onLeave: { confirmExit = true },
+                                     onShowTricks: { showTricks = true }) {
+                        withAnimation { driver.perform(.startNextRound) }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, 12)
+                .scrollBounceBehavior(.basedOnSize)
+                .defaultScrollAnchor(.center)
             }
-            .transition(.opacity)
+            .transition(.opacity.animation(.easeOut(duration: 0.3)))
         case .gameOver where isTrickCleared(view):
             FinalStandingsView(view: view, names: driver.playerNames, achievements: driver.newAchievements) {
                 driver.leave()
                 onExit()
             }
-            .transition(.opacity)
+            .transition(.opacity.animation(.easeOut(duration: 0.3)))
         default:
             EmptyView()
         }
+    }
+}
+
+/// Karte auf dem Tisch: farbiger Schatten der Person; die führende Karte mit gelbem Rand und „führt“.
+private struct PlayedCardView: View {
+    let card: Card
+    let width: CGFloat
+    let isTrump: Bool
+    let gem: Gem
+    let isLeader: Bool
+    var pulse = false
+
+    @Environment(\.cardStyle) private var style
+
+    var body: some View {
+        CardView(card: card, width: width, isTrump: isTrump)
+            .overlay {
+                RoundedRectangle(cornerRadius: width * style.cornerRadiusFactor + 1, style: .continuous)
+                    .strokeBorder(GemTable.accent, lineWidth: pulse ? 3.5 : 2)
+                    .padding(-2)
+                    .opacity(isLeader ? 1 : 0)
+            }
+            .overlay(alignment: .top) {
+                Text("führt")
+                    .font(.app(11, .heavy))
+                    .foregroundStyle(GemTable.accent)
+                    .fixedSize()
+                    .offset(y: -TableLayout.leadLabelHeight)
+                    .opacity(isLeader ? 1 : 0)
+                    .accessibilityHidden(true)
+            }
+            .scaleEffect(pulse ? 1.06 : 1)
+            .cardShadow(gem, scale: width / 60)
+    }
+}
+
+/// Einflug einer Karte vom Stein des Platzes auf den Kartenplatz.
+private struct FlyIn: ViewModifier {
+    let offset: CGSize
+    let scale: CGFloat
+    let opacity: Double
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(scale)
+            .offset(offset)
+            .opacity(opacity)
     }
 }

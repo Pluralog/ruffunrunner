@@ -12,52 +12,73 @@ struct ScorePadView: View {
 
     @Environment(\.dismiss) private var dismiss
 
+    private let roundWidth: CGFloat = 60
+    private let cellWidth: CGFloat = 74
+
     var body: some View {
         NavigationStack {
             ScrollView([.horizontal, .vertical]) {
                 Grid(alignment: .center, horizontalSpacing: 0, verticalSpacing: 0) {
                     GridRow {
-                        headerCell("Runde", width: 64)
+                        Text("Runde")
+                            .font(.app(11, .semibold))
+                            .foregroundStyle(GemTable.textSecondary)
+                            .frame(width: roundWidth, height: 64)
                         ForEach(names.indices, id: \.self) { seat in
-                            headerCell(names[seat], width: 76, highlighted: seat == highlightSeat)
+                            VStack(spacing: 4) {
+                                StoneView(gem: Gem(colorIndex: seat), size: 26)
+                                Text(names[seat])
+                                    .font(.app(12, .bold))
+                                    .foregroundStyle(seat == highlightSeat ? GemTable.accent : GemTable.text)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                            }
+                            .frame(width: cellWidth, height: 64)
                         }
                     }
+                    Hairline().gridCellColumns(names.count + 1)
 
                     ForEach(schedule.indices, id: \.self) { index in
                         GridRow {
                             VStack(spacing: 0) {
-                                Text("\(index + 1)").font(.caption.bold())
-                                Text("\(schedule[index]) K.").font(.caption2).foregroundStyle(.secondary)
+                                Text("\(index + 1)")
+                                    .font(.app(13, .heavy).monospacedDigit())
+                                    .foregroundStyle(index == currentRound ? GemTable.accent : GemTable.text)
+                                Text("\(schedule[index]) K.")
+                                    .font(.app(10, .semibold))
+                                    .foregroundStyle(GemTable.textSecondary)
                             }
-                            .frame(width: 64, height: 44)
+                            .frame(width: roundWidth, height: 44)
                             ForEach(names.indices, id: \.self) { seat in
                                 cell(round: index, seat: seat)
                             }
                         }
-                        .background(index == currentRound ? Theme.yellow.opacity(0.08) : .clear)
-                        Divider().gridCellColumns(names.count + 1)
+                        .background(index == currentRound ? GemTable.accent.opacity(0.06) : .clear)
+                        Hairline().gridCellColumns(names.count + 1)
                     }
 
                     GridRow {
-                        headerCell("Summe", width: 64)
+                        Text("Summe")
+                            .font(.app(11, .semibold))
+                            .foregroundStyle(GemTable.textSecondary)
+                            .frame(width: roundWidth, height: 44)
                         ForEach(names.indices, id: \.self) { seat in
                             Text("\(total(seat))")
-                                .font(.headline.monospacedDigit())
-                                .frame(width: 76, height: 40)
-                                .background(seat == highlightSeat ? Theme.yellow.opacity(0.15) : .clear)
+                                .font(.app(17, .heavy).monospacedDigit())
+                                .foregroundStyle(seat == highlightSeat ? GemTable.accent : GemTable.text)
+                                .frame(width: cellWidth, height: 44)
                         }
                     }
                 }
                 .padding()
             }
-            .background(Theme.background.ignoresSafeArea())
+            .background(GemTableBackground())
             .navigationTitle("Punkteblock")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Fertig") { dismiss() }
                         .fontWeight(.bold)
-                        .foregroundStyle(Theme.yellow)
                 }
             }
         }
@@ -72,29 +93,22 @@ struct ScorePadView: View {
         if let result = results.first(where: { $0.roundIndex == round }) {
             VStack(spacing: 1) {
                 Text("\(result.bids[seat]) / \(result.tricks[seat])")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .font(.app(10, .semibold).monospacedDigit())
+                    .foregroundStyle(GemTable.textSecondary)
                 Text("\(result.points[seat])")
-                    .font(.subheadline.monospacedDigit().bold())
-                    .foregroundStyle(result.hit(seat) ? Theme.success : Theme.danger)
+                    .font(.app(15, .heavy).monospacedDigit())
+                    .foregroundStyle(result.hit(seat) ? GemTable.success : GemTable.danger)
             }
-            .frame(width: 76, height: 44)
+            .frame(width: cellWidth, height: 44)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Ansage \(result.bids[seat]), Stiche \(result.tricks[seat]), \(result.points[seat]) Punkte")
+            .accessibilityLabel("\(names[seat]): Ansage \(result.bids[seat]), Stiche \(result.tricks[seat]), \(result.points[seat]) Punkte")
         } else if round == currentRound, currentBids.indices.contains(seat), let bid = currentBids[seat] {
-            Text("\(bid)")
-                .font(.caption.monospacedDigit())
-                .frame(width: 76, height: 44)
+            Text("sagt \(bid)")
+                .font(.app(11, .semibold))
+                .foregroundStyle(GemTable.text)
+                .frame(width: cellWidth, height: 44)
         } else {
-            Color.clear.frame(width: 76, height: 44)
+            Color.clear.frame(width: cellWidth, height: 44)
         }
-    }
-
-    private func headerCell(_ text: String, width: CGFloat, highlighted: Bool = false) -> some View {
-        Text(text)
-            .font(.caption.bold())
-            .lineLimit(1)
-            .frame(width: width, height: 36)
-            .background(highlighted ? Theme.yellow.opacity(0.15) : Theme.panel)
     }
 }

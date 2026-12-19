@@ -1,66 +1,79 @@
 import RuffEngine
 import SwiftUI
 
-/// Ansage mit großen Zahlenknöpfen in der Tischmitte – die eigene Hand bleibt darunter sichtbar.
-/// Die wegen der Sticheregel verbotene Zahl ist durchgestrichen, mit kurzem Grund statt Fehlermeldung.
+/// „Deine Ansage“: Zahlen 0 bis Kartenzahl im 4er-Raster, gewählte Zahl gelb.
+/// Die für den Geber verbotene Zahl ist durchgestrichen und nicht tippbar.
 struct BidPanel: View {
     let view: PlayerView
-    let names: [String]
-    /// Querformat: eine Zahlenreihe, Knopf daneben. Hochformat: Zahlenraster, Knopf darunter.
-    var compact = true
+    @Binding var selection: Int?
+    /// Querformat: niedrigere Knöpfe, mehr Spalten.
+    var compact = false
     let onBid: (Int) -> Void
 
-    @State private var selection: Int?
+    @Environment(\.cardStyle) private var style
+
+    private var columns: Int {
+        if compact { return view.cardsThisRound + 1 > 12 ? 6 : 4 }
+        return view.cardsThisRound + 1 > 12 ? 5 : 4
+    }
+
+    private var buttonHeight: CGFloat {
+        if compact { return 40 }
+        return view.cardsThisRound + 1 > 12 ? 44 : 52
+    }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: compact ? 8 : 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Deine Ansage").font(.app(20, .heavy))
+                Text("Deine Ansage")
+                    .font(.app(compact ? 18 : 22, .heavy))
+                    .foregroundStyle(GemTable.text)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Text(othersSummary)
+                Text(handHint)
                     .font(.app(13, .semibold))
-                    .foregroundStyle(Theme.secondaryText)
+                    .foregroundStyle(GemTable.textSecondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
 
-            if compact {
-                GeometryReader { geometry in
-                    let count = CGFloat(view.cardsThisRound + 1)
-                    let size = min(50, (geometry.size.width - (count - 1) * 8) / count)
-                    HStack(spacing: 8) {
-                        ForEach(0...view.cardsThisRound, id: \.self) { numberButton($0, size: size) }
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .frame(height: 50)
-                HStack(spacing: 12) {
-                    hint.frame(maxWidth: .infinity, alignment: .leading)
-                    confirmButton.frame(width: 200)
-                }
-            } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 54), spacing: 10)], spacing: 10) {
-                    ForEach(0...view.cardsThisRound, id: \.self) { numberButton($0, size: 54) }
-                }
-                hint.frame(maxWidth: .infinity, alignment: .leading)
-                confirmButton
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 10) {
+                ForEach(0...view.cardsThisRound, id: \.self) { numberButton($0) }
             }
+
+            if let forbidden = view.myForbiddenBid {
+                Text("Summe darf nicht \(view.cardsThisRound) ergeben – \(forbidden) ist gesperrt")
+                    .font(.app(12, .semibold))
+                    .foregroundStyle(GemTable.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            Button {
+                if let selection { onBid(selection) }
+            } label: {
+                Text(confirmTitle)
+            }
+            .buttonStyle(PrimaryButtonStyle(height: compact ? 44 : 52))
+            .disabled(selection == nil)
         }
-        .panel(padding: 12, radius: 22)
     }
 
-    private func numberButton(_ value: Int, size: CGFloat) -> some View {
+    private func numberButton(_ value: Int) -> some View {
         let forbidden = value == view.myForbiddenBid
         let selected = value == selection
+        let shape = RoundedRectangle(cornerRadius: compact ? 13 : 16)
         return Button {
             selection = value
         } label: {
             Text("\(value)")
-                .font(.app(size * 0.45, .heavy).monospacedDigit())
-                .strikethrough(forbidden, color: Theme.danger)
-                .frame(width: size, height: size)
-                .foregroundStyle(selected ? Theme.onYellow : .white)
-                .background(selected ? Theme.yellow : Theme.raised, in: .circle)
+                .font(.app(compact ? 18 : 22, .heavy).monospacedDigit())
+                .strikethrough(forbidden, color: GemTable.danger)
+                .frame(maxWidth: .infinity, minHeight: buttonHeight)
+                .foregroundStyle(selected ? GemTable.onAccent : GemTable.text)
+                .background(selected ? GemTable.accent : GemTable.controlFill, in: shape)
+                .overlay(shape.strokeBorder(selected ? .clear : GemTable.controlBorder, lineWidth: 1.5))
+                .amberShadow(selected ? 0.3 : 0)
+                .contentShape(shape)
         }
         .buttonStyle(.plain)
         .disabled(forbidden)
@@ -69,82 +82,90 @@ struct BidPanel: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    @ViewBuilder
-    private var hint: some View {
-        if let forbidden = view.myForbiddenBid {
-            Label("\(forbidden) gesperrt: Sonst gingen alle Ansagen genau auf.", systemImage: "info.circle.fill")
-                .font(.app(13, .medium))
-                .foregroundStyle(Theme.secondaryText)
-        } else {
-            Text("Wie viele Stiche machst du?")
-                .font(.app(13, .medium))
-                .foregroundStyle(Theme.secondaryText)
+    private var confirmTitle: String {
+        switch selection {
+        case nil: String(localized: "Zahl wählen")
+        case 0: String(localized: "Null ansagen")
+        case 1: String(localized: "1 Stich ansagen")
+        case let value?: String(localized: "\(value) Stiche ansagen")
         }
     }
 
-    private var confirmButton: some View {
-        Button {
-            if let selection { onBid(selection) }
-        } label: {
-            Text(selection.map { "\($0) ansagen" } ?? String(localized: "Zahl wählen"))
+    /// Kurzer Blick auf die eigene Hand: Trümpfe und Asse.
+    private var handHint: String {
+        guard !view.hand.isEmpty else { return "" }
+        var parts: [String] = []
+        if let trump = view.trump {
+            let trumps = view.hand.filter { $0.suit == trump }.count
+            parts.append(trumps == 1 ? String(localized: "1 Trumpf") : String(localized: "\(trumps) Trümpfe"))
         }
-        .buttonStyle(PrimaryButtonStyle(height: 46))
-        .disabled(selection == nil)
-    }
-
-    private var othersSummary: String {
-        let order = (1...view.playerCount).map { view.seat(after: view.dealer, by: $0) }
-        let parts = order.filter { $0 != view.seat }.map { seat in
-            "\(names[seat]) \(view.bids[seat].map(String.init) ?? "–")"
-        }
-        return String(localized: "\(view.bidSum) von \(view.cardsThisRound) · ") + parts.joined(separator: " · ")
+        let aces = view.hand.filter { $0.rank == .ace }.count
+        if aces > 0 { parts.append(aces == 1 ? String(localized: "1 Ass") : String(localized: "\(aces) Asse")) }
+        return parts.joined(separator: " · ")
     }
 }
 
-/// Hausregel „Trumpf vom Geber gewählt“.
+/// Hausregel „Trumpf vom Geber gewählt“: vier große facettierte Farbsymbole, Auswahl mit gelbem Ring.
 struct TrumpChooserView: View {
-    let naming: DeckNaming
     let onChoose: (Suit?) -> Void
 
     @Environment(\.cardStyle) private var style
+    @State private var selection: Suit??
 
     var body: some View {
-        VStack(spacing: 12) {
-            Text("Trumpf wählen").font(.app(20, .heavy))
+        VStack(spacing: 14) {
+            Text("Trumpf wählen")
+                .font(.app(22, .heavy))
+                .foregroundStyle(GemTable.text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
             HStack(spacing: 10) {
                 ForEach(Suit.allCases) { suit in
-                    Button {
-                        onChoose(suit)
-                    } label: {
-                        VStack(spacing: 4) {
-                            SuitSymbol(suit: suit, naming: naming)
-                                .frame(width: 30, height: 30)
-                                .foregroundStyle(style.ink(suit))
-                            Text(naming.suitName(suit))
-                                .font(.app(13, .bold))
-                                .foregroundStyle(Theme.onYellow)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 70)
-                        .background(.white, in: .rect(cornerRadius: 16))
+                    choice(.some(suit)) {
+                        TrumpSymbol(suit: suit, size: 52)
+                        Text(style.naming.suitName(suit)).font(.app(13, .bold))
                     }
-                    .buttonStyle(.plain)
                 }
-                Button {
-                    onChoose(nil)
-                } label: {
-                    Text("Ohne")
-                        .font(.app(15, .bold))
-                        .frame(maxWidth: .infinity, minHeight: 70)
-                        .background(Theme.raised, in: .rect(cornerRadius: 16))
+                choice(.none) {
+                    Image(systemName: "nosign").font(.system(size: 30, weight: .bold)).frame(height: 52)
+                    Text("Ohne").font(.app(13, .bold))
                 }
-                .buttonStyle(.plain)
             }
+            Button(confirmTitle) {
+                if let selection { onChoose(selection) }
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(selection == nil)
         }
-        .panel(padding: 14)
+    }
+
+    private var confirmTitle: String {
+        switch selection {
+        case nil: String(localized: "Farbe wählen")
+        case .some(nil): String(localized: "Ohne Trumpf spielen")
+        case let .some(suit?): String(localized: "\(style.naming.suitName(suit)) ist Trumpf")
+        }
+    }
+
+    private func choice(_ value: Suit?, @ViewBuilder label: () -> some View) -> some View {
+        let selected = selection == .some(value)
+        let shape = RoundedRectangle(cornerRadius: 16)
+        return Button {
+            selection = .some(value)
+        } label: {
+            VStack(spacing: 6) { label() }
+                .foregroundStyle(GemTable.text)
+                .frame(maxWidth: .infinity, minHeight: 92)
+                .background(selected ? GemTable.accent.opacity(0.08) : GemTable.controlFill, in: shape)
+                .overlay(shape.strokeBorder(selected ? GemTable.accent : GemTable.controlBorder, lineWidth: selected ? 2 : 1.5))
+                .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
-/// Rundenabschluss: pro Person Ansage, Stiche, Punkte mit Haken oder Kreuz.
+/// Rundenübersicht über dem abgedunkelten Tisch: pro Person Stein, Ansage, Stiche, Punkte.
 struct RoundSummaryView: View {
     let view: PlayerView
     let names: [String]
@@ -155,11 +176,17 @@ struct RoundSummaryView: View {
 
     var body: some View {
         if let result = view.results.last {
-            VStack(spacing: 12) {
-                Text("Runde \(result.roundIndex + 1) · \(result.cards) \(result.cards == 1 ? "Karte" : "Karten")")
-                    .font(.app(22, .heavy))
+            VStack(spacing: 14) {
+                VStack(spacing: 2) {
+                    Text("Runde \(result.roundIndex + 1) von \(view.roundCount)")
+                        .font(.app(22, .heavy))
+                        .foregroundStyle(GemTable.text)
+                    Text(subtitle(result))
+                        .font(.app(13, .semibold))
+                        .foregroundStyle(GemTable.textSecondary)
+                }
 
-                Grid(alignment: .trailing, horizontalSpacing: 18, verticalSpacing: 6) {
+                Grid(alignment: .trailing, horizontalSpacing: 10, verticalSpacing: 0) {
                     GridRow {
                         Text("").gridColumnAlignment(.leading)
                         Text("Ansage")
@@ -167,26 +194,35 @@ struct RoundSummaryView: View {
                         Text("Punkte")
                         Text("Gesamt")
                     }
-                    .font(.app(13, .semibold))
-                    .foregroundStyle(Theme.secondaryText)
+                    .font(.app(11, .semibold))
+                    .foregroundStyle(GemTable.textSecondary)
+                    .padding(.bottom, 6)
 
                     ForEach(0..<view.playerCount, id: \.self) { seat in
+                        Hairline().gridCellColumns(5)
                         GridRow {
                             HStack(spacing: 8) {
-                                Image(systemName: result.hit(seat) ? "checkmark.circle.fill" : "xmark.circle.fill")
-                                    .foregroundStyle(result.hit(seat) ? Theme.success : Theme.danger)
-                                    .accessibilityLabel(result.hit(seat) ? "getroffen" : "daneben")
+                                StoneView(gem: Gem(colorIndex: seat), size: 24)
                                 Text(seat == view.seat ? String(localized: "Du") : names[seat])
-                                    .foregroundStyle(seat == view.seat ? Theme.yellow : .white)
+                                    .foregroundStyle(seat == view.seat ? GemTable.accent : GemTable.text)
                                     .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                    .layoutPriority(1)
+                                Image(systemName: result.hit(seat) ? "checkmark" : "xmark")
+                                    .font(.system(size: 11, weight: .heavy))
+                                    .foregroundStyle(result.hit(seat) ? GemTable.success : GemTable.danger)
+                                    .accessibilityLabel(result.hit(seat) ? "getroffen" : "daneben")
                             }
                             Text("\(result.bids[seat])")
                             Text("\(result.tricks[seat])")
+                                .foregroundStyle(result.hit(seat) ? GemTable.success : GemTable.danger)
                             Text(result.points[seat] > 0 ? "+\(result.points[seat])" : "\(result.points[seat])")
-                                .foregroundStyle(result.points[seat] > 0 ? Theme.success : Theme.secondaryText)
+                                .foregroundStyle(result.points[seat] > 0 ? GemTable.success : GemTable.textSecondary)
                             Text("\(view.totals[seat])").fontWeight(.heavy)
                         }
-                        .font(.app(17, .bold).monospacedDigit())
+                        .font(.app(16, .bold).monospacedDigit())
+                        .foregroundStyle(GemTable.text)
+                        .padding(.vertical, 7)
                     }
                 }
 
@@ -194,31 +230,41 @@ struct RoundSummaryView: View {
                     HStack(spacing: 12) {
                         if let onShowTricks {
                             Button(action: onShowTricks) {
-                                Label("Stiche", systemImage: "rectangle.stack.fill")
-                                    .font(.app(18, .bold))
-                                    .frame(maxWidth: .infinity, minHeight: 56)
-                                    .background(Theme.raised, in: .capsule)
-                                    .foregroundStyle(.white)
+                                Label("Stiche", systemImage: "rectangle.stack")
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(SecondaryButtonStyle())
                         }
-                        Button("Weiter", action: onContinue)
+                        Button(view.isLastRound ? "Zum Endstand" : "Nächste Runde", action: onContinue)
                             .buttonStyle(PrimaryButtonStyle())
                     }
                     .frame(maxWidth: 420)
                 } else {
                     Label("Warte auf den Gastgeber …", systemImage: "hourglass")
-                        .font(.app(16, .semibold))
-                        .foregroundStyle(Theme.secondaryText)
+                        .font(.app(15, .semibold))
+                        .foregroundStyle(GemTable.textSecondary)
                     if let onLeave {
                         Button("Partie verlassen", action: onLeave)
-                            .font(.app(16, .bold))
-                            .foregroundStyle(Theme.yellow)
+                            .buttonStyle(SecondaryButtonStyle())
+                            .frame(maxWidth: 260)
                     }
                 }
             }
-            .panel(padding: 20, radius: 28)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 20)
+            .background {
+                RoundedRectangle(cornerRadius: 28)
+                    .fill(LinearGradient(colors: [GemTable.backgroundTop, GemTable.backgroundBottom],
+                                         startPoint: .top, endPoint: .bottom))
+                    .overlay(RoundedRectangle(cornerRadius: 28).strokeBorder(GemTable.hairline, lineWidth: 1))
+                    .shadow(color: .black.opacity(0.5), radius: 24, x: 10, y: 16)
+            }
             .frame(maxWidth: 560)
         }
+    }
+
+    private func subtitle(_ result: RoundResult) -> String {
+        let cards = result.cards == 1 ? String(localized: "1 Karte") : String(localized: "\(result.cards) Karten")
+        let hits = (0..<view.playerCount).filter(result.hit).count
+        return String(localized: "\(cards) · \(hits) von \(view.playerCount) getroffen")
     }
 }

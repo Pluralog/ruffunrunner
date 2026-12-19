@@ -1,113 +1,175 @@
 import RuffEngine
 import SwiftUI
-import UIKit
 
-/// Spielkarte. `card == nil` zeigt den Kartenrücken.
+/// Spielkarte. `card == nil` zeigt die (rote) Rückseite.
+/// Maße relativ zur Breite `w`, Seitenverhältnis 1 : 1,42 (Design „Edelstein“, Abschnitt 4).
 struct CardView: View {
     let card: Card?
     var width: CGFloat = 64
+    /// Gelbe Trumpf-Ecke oben rechts.
+    var isTrump = false
 
     @Environment(\.cardStyle) private var style
-    @Environment(\.cardBack) private var back
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    static let aspectRatio: CGFloat = 1.45
+    nonisolated static let aspectRatio: CGFloat = 1.42
 
     /// Nie negativ: Beim ersten Layout ist der verfügbare Platz oft noch 0.
-    private var safeWidth: CGFloat { max(0, width.isFinite ? width : 0) }
-    private var height: CGFloat { safeWidth * Self.aspectRatio }
-    private var radius: CGFloat { width * 0.1 }
+    private var w: CGFloat { max(0, width.isFinite ? width : 0) }
+    private var height: CGFloat { w * Self.aspectRatio }
+    private var radius: CGFloat { w * style.cornerRadiusFactor }
+    /// Ab den Bedienungshilfen-Schriftgrößen wachsen die Eckzeichen.
+    private var cornerScale: CGFloat { dynamicTypeSize.isAccessibilitySize ? 1.3 : 1 }
 
     var body: some View {
         Group {
             if let card {
                 face(card)
             } else {
-                CardBackView(style: back, cornerRadius: radius)
+                CardBackView(cornerRadius: radius)
             }
         }
-        .frame(width: safeWidth, height: height)
-        .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+        .frame(width: w, height: height)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(card.map(style.naming.cardName) ?? String(localized: "Verdeckte Karte"))
+        .accessibilityLabel(accessibilityText)
     }
 
-    @ViewBuilder
+    private var accessibilityText: String {
+        guard let card else { return String(localized: "Verdeckte Karte") }
+        let name = style.naming.cardName(card)
+        return isTrump ? String(localized: "\(name), Trumpf") : name
+    }
+
     private func face(_ card: Card) -> some View {
-        if let prefix = style.assetPrefix,
-           let image = UIImage(named: "\(prefix)_\(card.suit)_\(card.rank)") {
-            Image(uiImage: image).resizable().clipShape(.rect(cornerRadius: radius))
-        } else {
-            drawnFace(card)
-        }
-    }
-
-    private func drawnFace(_ card: Card) -> some View {
         let ink = style.ink(card.suit)
-        return ZStack {
-            RoundedRectangle(cornerRadius: radius)
-                .fill(style.face)
-                .strokeBorder(style.border, lineWidth: 0.75)
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return ZStack(alignment: .topLeading) {
+            if style.isGem {
+                Image("CardFaceGem").resizable()
+            } else {
+                Color.white
+            }
 
-            center(card, ink: ink)
+            if isTrump {
+                TrumpCorner()
+                    .frame(width: w * 0.30, height: w * 0.30)
+                    .frame(maxWidth: .infinity, alignment: .topTrailing)
+            }
 
-            corner(card, ink: ink)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .padding(width * 0.06)
-            corner(card, ink: ink)
-                .rotationEffect(.degrees(180))
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                .padding(width * 0.06)
-                .opacity(style.cardSet == .largePrint ? 0 : 1)
-        }
-    }
-
-    private func corner(_ card: Card, ink: Color) -> some View {
-        VStack(spacing: 0) {
             Text(style.naming.rankShort(card.rank))
-                .font(.system(size: width * 0.24 * style.cornerScale, weight: .bold, design: style.fontDesign))
-                .minimumScaleFactor(0.5)
+                .font(.system(size: w * 0.32 * cornerScale, weight: .heavy, design: style.rankFont))
+                .tracking(-w * 0.32 * 0.04)
+                .foregroundStyle(ink)
                 .lineLimit(1)
-            SuitSymbol(suit: card.suit, naming: style.naming)
-                .frame(width: width * 0.15 * style.cornerScale, height: width * 0.15 * style.cornerScale)
+                .fixedSize()
+                .frame(height: w * 0.32 * cornerScale, alignment: .center)
+                .offset(x: w * 0.10, y: w * 0.09)
+
+            SuitGlyph(suit: card.suit)
+                .frame(width: w * 0.24 * cornerScale, height: w * 0.24 * cornerScale)
+                .offset(x: w * 0.10, y: w * (0.44 + 0.10 * (cornerScale - 1)))
+
+            SuitGlyph(suit: card.suit)
+                .frame(width: w * 0.54, height: w * 0.54)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .padding(.trailing, w * 0.07)
+                .padding(.bottom, w * 0.08)
         }
-        .foregroundStyle(ink)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(style.isGem ? Color(hex: 0xC9A25A).opacity(0.35) : Color.black.opacity(0.12),
+                                    lineWidth: 1))
+    }
+}
+
+/// Farbsymbol im gewählten Set: facettiert (Edelsteine) oder flaches SF-Symbol in Setfarbe (Basic).
+struct SuitGlyph: View {
+    let suit: Suit
+    @Environment(\.cardStyle) private var style
+
+    var body: some View {
+        if style.isGem {
+            Image(style.suitImage(suit)).resizable().scaledToFit()
+        } else {
+            Image(systemName: SuitGlyph.systemName(suit))
+                .resizable()
+                .scaledToFit()
+                .foregroundStyle(style.ink(suit))
+        }
     }
 
-    @ViewBuilder
-    private func center(_ card: Card, ink: Color) -> some View {
-        let isFigure = [.jack, .queen, .king].contains(card.rank)
-        if style.center == .figures && isFigure {
-            RoundedRectangle(cornerRadius: radius * 0.5)
-                .strokeBorder(ink.opacity(0.6), lineWidth: 1)
-                .background(RoundedRectangle(cornerRadius: radius * 0.5).fill(ink.opacity(0.08)))
-                .overlay {
-                    VStack(spacing: width * 0.02) {
-                        Text(style.naming.rankShort(card.rank))
-                            .font(.system(size: width * 0.34, weight: .heavy, design: .serif))
-                        SuitSymbol(suit: card.suit, naming: style.naming)
-                            .frame(width: width * 0.2, height: width * 0.2)
-                    }
-                    .foregroundStyle(ink)
-                }
-                .padding(.horizontal, width * 0.24)
-                .padding(.vertical, width * 0.3)
-        } else {
-            SuitSymbol(suit: card.suit, naming: style.naming)
-                .frame(width: width * (style.center == .bigSymbol ? 0.5 : 0.42),
-                       height: width * (style.center == .bigSymbol ? 0.5 : 0.42))
-                .foregroundStyle(ink)
-                .offset(y: style.cardSet == .largePrint ? width * 0.18 : 0)
+    static func systemName(_ suit: Suit) -> String {
+        switch suit {
+        case .clubs: "suit.club.fill"
+        case .spades: "suit.spade.fill"
+        case .hearts: "suit.heart.fill"
+        case .diamonds: "suit.diamond.fill"
         }
     }
 }
 
+/// Trumpf-Symbol außerhalb der Karte (Info-Leiste, Trumpf wählen, Übersicht).
+/// Edelsteine: facettiert ohne Hintergrund. Basic: Symbol in Setfarbe auf weißem Kreis.
+struct TrumpSymbol: View {
+    let suit: Suit
+    var size: CGFloat = 30
+
+    @Environment(\.cardStyle) private var style
+
+    var body: some View {
+        Group {
+            if style.isGem {
+                // Dunkle Symbole (Kreuz, Onyx-Pik) sind auf dem Tisch kontrastarm: 1 pt helle Kontur.
+                let outline: Color = (suit == .clubs || (suit == .spades && style.isTwoColor))
+                    ? .white.opacity(0.35) : .clear
+                SuitGlyph(suit: suit)
+                    .frame(width: size, height: size)
+                    .shadow(color: outline, radius: 0, x: 1, y: 0)
+                    .shadow(color: outline, radius: 0, x: -1, y: 0)
+                    .shadow(color: outline, radius: 0, x: 0, y: 1)
+                    .shadow(color: outline, radius: 0, x: 0, y: -1)
+            } else {
+                Image(systemName: SuitGlyph.systemName(suit))
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundStyle(style.ink(suit))
+                    .frame(width: size * 0.66, height: size * 0.66)
+                    .frame(width: size * 1.07, height: size * 1.07)
+                    .background(.white, in: .circle)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Gelbes Dreieck mit drei Facettenbändern für Trumpfkarten.
+private struct TrumpCorner: View {
+    var body: some View {
+        Canvas { ctx, size in
+            let w = size.width
+            func tri(_ f: CGFloat) -> Path {
+                var p = Path()
+                p.move(to: CGPoint(x: w - w * f, y: 0))
+                p.addLine(to: CGPoint(x: w, y: 0))
+                p.addLine(to: CGPoint(x: w, y: w * f))
+                p.closeSubpath()
+                return p
+            }
+            ctx.fill(tri(1), with: .color(Color(hex: 0xD89A0C)))
+            ctx.fill(tri(0.78), with: .color(Color(hex: 0xFDBE21)))
+            ctx.fill(tri(0.42), with: .color(Color(hex: 0xFFE7A0)))
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 struct CardBackView: View {
-    let style: CardBackStyle
     var cornerRadius: CGFloat = 6
 
     var body: some View {
-        RoundedRectangle(cornerRadius: cornerRadius)
-            .fill(style.color)
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .fill(LinearGradient(colors: [Color(red: 0.74, green: 0.16, blue: 0.19), CardBack.color,
+                                          Color(red: 0.45, green: 0.07, blue: 0.10)],
+                                 startPoint: .topLeading, endPoint: .bottomTrailing))
             .overlay {
                 Canvas { context, size in
                     let step: CGFloat = 7
@@ -120,60 +182,17 @@ struct CardBackView: View {
                         path.addLine(to: CGPoint(x: x, y: size.height))
                         x += step
                     }
-                    context.stroke(path, with: .color(.white.opacity(0.18)), lineWidth: 1)
+                    context.stroke(path, with: .color(.white.opacity(0.16)), lineWidth: 1)
                 }
                 .clipShape(.rect(cornerRadius: cornerRadius * 0.6))
                 .padding(4)
             }
             .overlay {
-                RoundedRectangle(cornerRadius: cornerRadius * 0.6)
-                    .strokeBorder(.white.opacity(0.7), lineWidth: 1.5)
+                RoundedRectangle(cornerRadius: cornerRadius * 0.6, style: .continuous)
+                    .strokeBorder(Color(hex: 0xF4EFE6).opacity(0.75), lineWidth: 1.5)
                     .padding(3)
             }
-    }
-}
-
-/// Farbsymbol – französisch per SF Symbols, deutsch mit eigener Eichel-Form.
-struct SuitSymbol: View {
-    let suit: Suit
-    var naming: DeckNaming = .french
-
-    var body: some View {
-        switch (naming, suit) {
-        case (.german, .clubs):
-            AcornShape().aspectRatio(0.8, contentMode: .fit)
-        default:
-            Image(systemName: Self.systemName(suit, naming: naming))
-                .resizable()
-                .scaledToFit()
-        }
-    }
-
-    static func systemName(_ suit: Suit, naming: DeckNaming = .french) -> String {
-        switch (naming, suit) {
-        case (.french, .clubs), (.german, .clubs): "suit.club.fill"
-        case (.french, .spades): "suit.spade.fill"
-        case (.french, .hearts): "suit.heart.fill"
-        case (.french, .diamonds): "suit.diamond.fill"
-        case (.german, .spades): "leaf.fill"
-        case (.german, .hearts): "heart.fill"
-        case (.german, .diamonds): "bell.fill"
-        }
-    }
-}
-
-struct AcornShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let w = rect.width, h = rect.height
-        // Frucht
-        path.addEllipse(in: CGRect(x: rect.minX + w * 0.18, y: rect.minY + h * 0.32, width: w * 0.64, height: h * 0.64))
-        // Hütchen
-        path.addRoundedRect(in: CGRect(x: rect.minX + w * 0.08, y: rect.minY + h * 0.2, width: w * 0.84, height: h * 0.3),
-                            cornerSize: CGSize(width: w * 0.2, height: h * 0.12))
-        // Stiel
-        path.addRect(CGRect(x: rect.midX - w * 0.05, y: rect.minY, width: w * 0.1, height: h * 0.24))
-        return path
+            .accessibilityHidden(true)
     }
 }
 
@@ -182,13 +201,13 @@ struct AcornShape: Shape {
         ForEach(CardSetID.allCases) { set in
             HStack {
                 ForEach([Card(.ace, of: .clubs), Card(.queen, of: .spades), Card(.ten, of: .hearts), Card(.seven, of: .diamonds)]) {
-                    CardView(card: $0, width: 70)
+                    CardView(card: $0, width: 70, isTrump: $0.suit == .spades)
                 }
                 CardView(card: nil, width: 70)
             }
-            .environment(\.cardStyle, set.style(for: .piquet32))
+            .environment(\.cardStyle, set.style)
             .padding(8)
-            .background(set == .night ? Color.black : Color.green.opacity(0.4))
         }
     }
+    .background(GemTableBackground())
 }

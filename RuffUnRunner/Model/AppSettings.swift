@@ -10,8 +10,6 @@ final class AppSettings {
 
     var playerName: String { didSet { defaults.set(playerName, forKey: Keys.playerName) } }
     var cardSet: CardSetID { didSet { defaults.set(cardSet.rawValue, forKey: Keys.cardSet) } }
-    var cardBack: CardBackStyle { didSet { defaults.set(cardBack.rawValue, forKey: Keys.cardBack) } }
-    var table: TableStyle { didSet { defaults.set(table.rawValue, forKey: Keys.table) } }
     var hapticsEnabled: Bool { didSet { defaults.set(hapticsEnabled, forKey: Keys.haptics) } }
     var playerCount: Int { didSet { defaults.set(playerCount, forKey: Keys.playerCount) } }
     var botSpeed: BotSpeed { didSet { defaults.set(botSpeed.rawValue, forKey: Keys.botSpeed) } }
@@ -22,9 +20,8 @@ final class AppSettings {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         playerName = defaults.string(forKey: Keys.playerName) ?? String(localized: "Du")
-        cardSet = defaults.string(forKey: Keys.cardSet).flatMap(CardSetID.init(rawValue:)) ?? .classic
-        cardBack = defaults.string(forKey: Keys.cardBack).flatMap(CardBackStyle.init(rawValue:)) ?? .blue
-        table = defaults.string(forKey: Keys.table).flatMap(TableStyle.init(rawValue:)) ?? .slate
+        // Alte Kartensets werden übernommen (siehe `CardSetID(storedValue:)`).
+        cardSet = CardSetID(storedValue: defaults.string(forKey: Keys.cardSet))
         hapticsEnabled = defaults.object(forKey: Keys.haptics) as? Bool ?? true
         playerCount = (defaults.object(forKey: Keys.playerCount) as? Int).flatMap { RuleSet.playerRange.contains($0) ? $0 : nil } ?? 4
         botSpeed = defaults.string(forKey: Keys.botSpeed).flatMap(BotSpeed.init(rawValue:)) ?? .normal
@@ -38,18 +35,23 @@ final class AppSettings {
             lastRules = migrated
             defaults.set(2, forKey: Keys.rulesVersion)
         }
+
+        // Design „Edelstein“: Tisch und Kartenrückseite sind nicht mehr wählbar.
+        defaults.set(cardSet.rawValue, forKey: Keys.cardSet)
+        defaults.removeObject(forKey: Keys.legacyTable)
+        defaults.removeObject(forKey: Keys.legacyCardBack)
     }
 
     private enum Keys {
         static let playerName = "playerName"
         static let cardSet = "cardSet"
-        static let cardBack = "cardBack"
-        static let table = "table"
         static let haptics = "haptics"
         static let botSpeed = "botSpeed"
         static let playerCount = "playerCount"
         static let lastRules = "lastRules"
         static let rulesVersion = "rulesVersion"
+        static let legacyTable = "table"
+        static let legacyCardBack = "cardBack"
     }
 }
 
@@ -71,6 +73,13 @@ enum BotSpeed: String, CaseIterable, Identifiable, Sendable {
         case .normal: .milliseconds(1300)
         case .fast: .milliseconds(800)
         }
+    }
+
+    /// Dauer der Abräum-Bewegung am Tisch: höchstens 1,3 s, aber immer fertig,
+    /// bevor ein Computergegner zum nächsten Stich ausspielt.
+    var trickAnimationScale: Double {
+        let pause = Double(trickPause.components.seconds) + Double(trickPause.components.attoseconds) / 1e18
+        return min(1, (pause - 0.1) / 1.3)
     }
 
     var label: String {
