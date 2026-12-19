@@ -109,7 +109,7 @@ Texte aus `Design/AppStore-Texte.md` ohne Web-Oberfläche eintragen:
 python3 scripts/asc.py check      # Version, Builds, vorhandene Texte
 python3 scripts/asc.py metadata   # Untertitel, Werbetext, Beschreibung, Schlüsselwörter
 python3 scripts/asc.py testinfo   # „Was soll getestet werden?“ für den neuesten Build
-python3 scripts/asc.py appinfo    # Kategorie, Altersfreigabe 4+, Rechte, URLs, Prüfkontakt/-hinweise, neuester Build
+python3 scripts/asc.py appinfo    # Kategorie, Altersfreigabe 4+, Rechte, URLs, Prüfkontakt/-hinweise, neuester Build, Game Center
 python3 scripts/asc.py pricing    # kostenlos, alle Länder (nur einmal nötig)
 python3 scripts/asc.py screenshots  # Design/Screenshots hochladen, ersetzt die vorhandenen
 ```

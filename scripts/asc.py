@@ -4,7 +4,7 @@
     python3 scripts/asc.py check       # App, Versionen, Builds, vorhandene Texte
     python3 scripts/asc.py metadata    # Untertitel, Werbetext, Beschreibung, Schlüsselwörter
     python3 scripts/asc.py testinfo    # „Was soll getestet werden?“ für den neuesten Build
-    python3 scripts/asc.py appinfo     # Kategorie, Altersfreigabe, Rechte, URLs, Prüfhinweise, Build
+    python3 scripts/asc.py appinfo     # Kategorie, Altersfreigabe, Rechte, URLs, Prüfhinweise, Build, Game Center
     python3 scripts/asc.py pricing     # kostenlos, in allen Ländern
     python3 scripts/asc.py screenshots # Design/Screenshots/iPhone-6.9 und iPad-13 hochladen (ersetzt)
 
@@ -232,6 +232,15 @@ def cmd_appinfo():
     call("PATCH", f"/v1/appStoreVersions/{v['id']}/relationships/build",
          {"data": {"type": "builds", "id": build["id"]}})
     print(f"Build {build['attributes']['version']} an Version {v['attributes']['versionString']} gehängt")
+
+    # Build hat die Game-Center-Berechtigung → Häkchen „Game Center“ an der Version ist Pflicht.
+    if not call("GET", f"/v1/apps/{aid}/gameCenterDetail").get("data"):
+        call("POST", "/v1/gameCenterDetails", {"data": {"type": "gameCenterDetails",
+             "relationships": {"app": {"data": {"type": "apps", "id": aid}}}}})
+    if not call("GET", f"/v1/appStoreVersions/{v['id']}/gameCenterAppVersion").get("data"):
+        call("POST", "/v1/gameCenterAppVersions", {"data": {"type": "gameCenterAppVersions",
+             "relationships": {"appStoreVersion": {"data": {"type": "appStoreVersions", "id": v["id"]}}}}})
+    print("Game Center an der Version aktiviert")
 
 
 def cmd_pricing():
