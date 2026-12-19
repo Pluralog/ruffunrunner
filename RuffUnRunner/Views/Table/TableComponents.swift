@@ -15,11 +15,6 @@ extension PlayerView {
     var leadingSeat: Int? { rules.winningPlay(of: currentTrick, trump: trump)?.seat }
 }
 
-extension Int {
-    /// „1 Stich“ / „2 Stiche“
-    var trickPhrase: String { self == 1 ? String(localized: "1 Stich") : String(localized: "\(self) Stiche") }
-}
-
 // MARK: - Stich-Meter
 
 /// Ein Punkt pro angesagtem Stich, gemachte Stiche füllen ihn. Daneben „gemacht / angesagt“.

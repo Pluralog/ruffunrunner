@@ -378,14 +378,6 @@ extension BotLevel {
         }
     }
 
-    var colorIndex: Int {
-        switch self {
-        case .easy: 5
-        case .normal: 2
-        case .pro: 0
-        }
-    }
-
     var tagline: String {
         switch self {
         case .easy: String(localized: "Spielt nach Faustregeln")

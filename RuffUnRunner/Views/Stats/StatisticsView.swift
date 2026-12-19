@@ -33,7 +33,7 @@ struct StatisticsView: View {
                         SectionTitle("Treffer je Kartenzahl")
                         Chart(stats.byCards) { bucket in
                             BarMark(x: .value("Karten", "\(bucket.cards)"), y: .value("Quote", bucket.rate))
-                                .foregroundStyle(Theme.yellow)
+                                .foregroundStyle(GemTable.accent)
                                 .cornerRadius(6)
                         }
                         .chartYScale(domain: 0...1)
@@ -54,7 +54,7 @@ struct StatisticsView: View {
                                     .foregroundStyle(GemTable.text)
                                 Text("\(level.wins)/\(level.games)")
                                     .font(.app(14, .medium))
-                                    .foregroundStyle(Theme.secondaryText)
+                                    .foregroundStyle(GemTable.textSecondary)
                             }
                             .panel(padding: 12)
                         }
@@ -70,7 +70,7 @@ struct StatisticsView: View {
                                       tint: GemTable.textSecondary)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(achievement.title).font(.app(17, .bold)).foregroundStyle(GemTable.text)
-                                Text(achievement.detail).font(.app(14, .medium)).foregroundStyle(Theme.secondaryText)
+                                Text(achievement.detail).font(.app(14, .medium)).foregroundStyle(GemTable.textSecondary)
                             }
                             Spacer()
                         }

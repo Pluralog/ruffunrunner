@@ -10,7 +10,7 @@ python3 steine.py            # assets/stone-*.svg (Saphir, Rubin, Amethyst, Smar
 python3 steine_varianten.py  # assets/alt-*.svg (Bernstein, Aquamarin-Stumpf und verworfene Varianten)
 ```
 
-Zuordnung zu den fertigen Assets in `../Assets`:
+Zuordnung zu den fertigen Assets in `RuffUnRunner/Spieltisch.xcassets`:
 
 | Skript-Ausgabe | Asset |
 |---|---|

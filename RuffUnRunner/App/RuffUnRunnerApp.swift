@@ -14,7 +14,7 @@ struct RuffUnRunnerApp: App {
                 .environment(settings)
                 .environment(gameCenter)
                 .preferredColorScheme(.dark)
-                .tint(Theme.yellow)
+                .tint(GemTable.accent)
         }
         // Mit iCloud-Entitlement synchronisiert SwiftData automatisch über CloudKit.
         .modelContainer(for: [SavedGame.self, RulePreset.self, GameRecord.self])

@@ -25,17 +25,6 @@ enum GemTable {
     static let danger = Color(hex: 0xFF8A80)
 }
 
-/// Kurznamen, die überall in der App verwendet werden.
-enum Theme {
-    static let yellow = GemTable.accent
-    static let onYellow = GemTable.onAccent
-    static let text = GemTable.text
-    static let secondaryText = GemTable.textSecondary
-    static let success = GemTable.success
-    static let danger = GemTable.danger
-    static let hairline = GemTable.hairline
-}
-
 extension Color {
     init(hex: UInt32) {
         self.init(red: Double((hex >> 16) & 0xFF) / 255,
@@ -237,10 +226,10 @@ struct GemPip: View {
 
 extension View {
     /// Fläche ohne grauen Kasten: Hauch von Licht und Haarlinie.
-    func panel(padding: CGFloat = 16, radius: CGFloat = 20, stroke: Color = GemTable.hairline) -> some View {
+    func panel(padding: CGFloat = 16, radius: CGFloat = 20) -> some View {
         self.padding(padding)
             .background(GemTable.controlFill, in: .rect(cornerRadius: radius))
-            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(stroke, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(GemTable.hairline, lineWidth: 1))
     }
 
     /// Edelstein-Hintergrund für Formulare und Listen.

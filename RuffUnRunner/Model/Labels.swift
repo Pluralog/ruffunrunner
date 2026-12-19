@@ -1,43 +1,35 @@
 import Foundation
 import RuffEngine
 
-/// Benennung nach gewähltem Blatt: „Ober“ im deutschen, „Dame“ im französischen Blatt.
+/// Namen der Karten (französisches Blatt).
 enum DeckNaming: Sendable {
-    case french, german
+    case french
 
     func suitName(_ suit: Suit) -> String {
-        switch (self, suit) {
-        case (.french, .clubs): String(localized: "Kreuz")
-        case (.french, .spades): String(localized: "Pik")
-        case (.french, .hearts): String(localized: "Herz")
-        case (.french, .diamonds): String(localized: "Karo")
-        case (.german, .clubs): String(localized: "Eichel")
-        case (.german, .spades): String(localized: "Grün")
-        case (.german, .hearts): String(localized: "Herz")
-        case (.german, .diamonds): String(localized: "Schellen")
+        switch suit {
+        case .clubs: String(localized: "Kreuz")
+        case .spades: String(localized: "Pik")
+        case .hearts: String(localized: "Herz")
+        case .diamonds: String(localized: "Karo")
         }
     }
 
     func rankShort(_ rank: Rank) -> String {
-        switch (self, rank) {
-        case (_, .ace): "A"
-        case (_, .king): "K"
-        case (.french, .queen): "D"
-        case (.french, .jack): "B"
-        case (.german, .queen): "O"
-        case (.german, .jack): "U"
+        switch rank {
+        case .ace: "A"
+        case .king: "K"
+        case .queen: "D"
+        case .jack: "B"
         default: String(rank.rawValue)
         }
     }
 
     func rankName(_ rank: Rank) -> String {
-        switch (self, rank) {
-        case (_, .ace): String(localized: "Ass")
-        case (_, .king): String(localized: "König")
-        case (.french, .queen): String(localized: "Dame")
-        case (.french, .jack): String(localized: "Bube")
-        case (.german, .queen): String(localized: "Ober")
-        case (.german, .jack): String(localized: "Unter")
+        switch rank {
+        case .ace: String(localized: "Ass")
+        case .king: String(localized: "König")
+        case .queen: String(localized: "Dame")
+        case .jack: String(localized: "Bube")
         default: String(rank.rawValue)
         }
     }
@@ -72,33 +64,9 @@ extension BotLevel {
 
     var botNames: [String] {
         switch self {
-        case .easy: ["Anna", "Ben", "Clara", "Emil", "Frida"]
-        case .normal: ["Greta", "Hannes", "Ida", "Jakob", "Karla"]
-        case .pro: ["Lotte", "Moritz", "Nele", "Oskar", "Paula"]
-        }
-    }
-}
-
-extension BotLevel {
-    /// Jeder Computergegner hat ein festes, einfaches Avatar:
-    /// Locker = Haustiere, Normal = kleine Tiere, Profi = Elemente.
-    static let avatars: [String: String] = [
-        "Anna": "cat.fill", "Ben": "dog.fill", "Clara": "hare.fill", "Emil": "tortoise.fill", "Frida": "bird.fill",
-        "Greta": "fish.fill", "Hannes": "lizard.fill", "Ida": "ladybug.fill", "Jakob": "ant.fill", "Karla": "teddybear.fill",
-        "Lotte": "moon.stars.fill", "Moritz": "flame.fill", "Nele": "star.fill", "Oskar": "snowflake", "Paula": "sun.max.fill",
-    ]
-
-    static func avatarSymbol(for name: String) -> String {
-        avatars[name] ?? "pawprint.fill"
-    }
-}
-
-extension GameMode {
-    var label: String {
-        switch self {
-        case .solo: String(localized: "Solo")
-        case .online: String(localized: "Online")
-        case .block: String(localized: "Block")
+        case .easy: ["Kim", "Luca", "Eike", "Bente", "Kai"]
+        case .normal: ["Quinn", "Mika", "Bilge", "Jesse", "Chris"]
+        case .pro: ["Alex", "Jamie", "Deniz", "Robin", "Loki"]
         }
     }
 }

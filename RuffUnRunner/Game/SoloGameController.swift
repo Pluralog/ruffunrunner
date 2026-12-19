@@ -62,9 +62,6 @@ final class SoloGameController: TableDriver {
     var view: PlayerView { session.state.view(for: Self.humanSeat) }
     var playerNames: [String] { session.names }
     var canStartNextRound: Bool { true }
-    var avatarSymbols: [String?] {
-        session.names.indices.map { $0 == Self.humanSeat ? nil : BotLevel.avatarSymbol(for: session.names[$0]) }
-    }
     var statusMessage: String? { nil }
 
     func perform(_ action: Action) {

@@ -26,7 +26,7 @@ struct RuleSheetView: View {
                                     Text(preset.name).foregroundStyle(GemTable.text)
                                     Spacer()
                                     if preset.rules == rules {
-                                        Image(systemName: "checkmark").foregroundStyle(Theme.yellow)
+                                        Image(systemName: "checkmark").foregroundStyle(GemTable.accent)
                                     }
                                 }
                             }
@@ -44,7 +44,7 @@ struct RuleSheetView: View {
                     }
                     Text(rules.schedule(playerCount: playerCount).map(String.init).joined(separator: " "))
                         .font(.app(14, .medium).monospaced())
-                        .foregroundStyle(Theme.secondaryText)
+                        .foregroundStyle(GemTable.textSecondary)
                 }
                 .gemRow()
 
@@ -85,7 +85,7 @@ struct RuleSheetView: View {
 
                 Section {
                     Button("Als Hausregel speichern …") { askName = true }
-                        .foregroundStyle(Theme.yellow)
+                        .foregroundStyle(GemTable.accent)
                     Button("Auf Standard zurücksetzen", role: .destructive) { rules = .standard }
                         .disabled(rules == .standard)
                 }
@@ -127,7 +127,7 @@ struct OnlineGameView: View {
             ZStack {
                 GemTableBackground()
                 VStack(spacing: 20) {
-                    ProgressView().tint(Theme.yellow).controlSize(.large)
+                    ProgressView().tint(GemTable.accent).controlSize(.large)
                     Text(controller.statusMessage ?? String(localized: "Verbinde …"))
                         .font(.app(20, .bold))
                         .foregroundStyle(GemTable.text)

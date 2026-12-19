@@ -8,10 +8,9 @@
 |---|---|
 | `README.md` | diese Spezifikation |
 | `Vorschau/` | Bilder der maßgeblichen Entwürfe (1×, Referenz für Aufbau und Wirkung) |
-| `Assets/Spieltisch.xcassets` | Farbsymbole, Kartenfläche, sechs Spielersteine als Vektor-SVG, fertig für Xcode |
-| `Assets/SVG/` | dieselben Dateien lose, z. B. für andere Werkzeuge |
-| `GemTableTheme.swift` | Vorschlag für Farben, Steine, Schatten, Stich-Punkt und Hintergrund in SwiftUI (nicht kompiliert, nicht getestet) |
 | `Quelle/` | Python-Skripte, mit denen Symbole und Steine erzeugt wurden |
+
+Umgesetzt in der App: Assets in `RuffUnRunner/Spieltisch.xcassets`, Farben, Steine, Schatten, Stich-Punkt und Hintergrund in `RuffUnRunner/Views/Theme/Theme.swift`.
 
 **Design-Canvas (freigegeben):** [Ruff un Runner – Spieltisch Neuentwurf](https://claude.ai/artifact/38uhDhuHXf8CP8EztF2X6e)
 Er enthält alle Artboards, auch die verworfenen Richtungen. Maßgeblich sind die Abschnitte „C3 · Hochformat“ und „C3 · Natürliche Steine für bis zu sechs Personen“, außerdem „C3 · Licht von oben links“. Das Board „Bausteine & Legende“ erklärt die Logik, aber noch im alten Look. Der Link ist für das Team freigegeben. Größere Exporte gibt es dort unter Teilen › Exportieren.
@@ -33,7 +32,7 @@ Das Problem der bisherigen Ansicht: Man sah schlecht, wer spielt, wer Stiche gem
 
 ## 2. Design-Tokens
 
-Werte stehen in `GemTableTheme.swift`. Die Schrift im Entwurf ist Inter; in der App bitte die Systemschrift (SF Pro, `design: .default`) verwenden, nicht `.rounded`.
+Werte stehen in `RuffUnRunner/Views/Theme/Theme.swift` (`GemTable`). Die Schrift im Entwurf ist Inter; in der App bitte die Systemschrift (SF Pro, `design: .default`) verwenden, nicht `.rounded`.
 
 ### Farben
 
@@ -298,7 +297,7 @@ Wie in Abschnitt 5 und 6 beschrieben. Die Du-Leiste zeigt rechts „noch 2 Stich
 | `TableStyle`, `AppSettings.table`, Picker „Tisch“ in `SettingsView` | entfallen; der Tisch ist immer `GemTableBackground` |
 | `Theme.avatarColors` | `Gem(colorIndex:)` für Stein, Schattenfarbe und Punktfarbe |
 
-**Einbinden der Assets:** `Assets/Spieltisch.xcassets` nach `RuffUnRunner/` kopieren. Der Ordner wird synchronisiert und automatisch aufgenommen. Alle Bilder sind SVG mit „Preserve Vector Data“; Xcode rendert sie in jeder Größe scharf. Bild im Code: `Image("StoneRuby")`, `Image(GemTable.suitImage(.hearts))`.
+**Assets:** liegen in `RuffUnRunner/Spieltisch.xcassets` (erzeugt mit den Skripten in `Quelle/`). Alle Bilder sind SVG mit „Preserve Vector Data“; Xcode rendert sie in jeder Größe scharf. Bild im Code: `Image("StoneRuby")`, `Image(style.suitImage(.hearts))`.
 
 ---
 

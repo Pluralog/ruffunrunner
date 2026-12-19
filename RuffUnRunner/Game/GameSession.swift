@@ -117,12 +117,6 @@ protocol TableDriver: AnyObject, Observable {
     var canStartNextRound: Bool { get }
     var statusMessage: String? { get }
     var newAchievements: [Achievement] { get }
-    /// Einfache Avatare für Computergegner (SF Symbol), `nil` = Initiale.
-    var avatarSymbols: [String?] { get }
     func perform(_ action: Action)
     func leave()
-}
-
-extension TableDriver {
-    var avatarSymbols: [String?] { playerNames.map { _ in nil } }
 }

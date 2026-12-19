@@ -1,6 +1,6 @@
 # Herz-Ass – iOS App-Icon
 
-Übergabepaket für das neue App-Icon von Ruff un Runner. Es löst das Icon „Herz Zehn“ (`Design/Herz-Zehn`) ab.
+Übergabepaket für das neue App-Icon von Ruff un Runner. Es löst das frühere Icon „Herz Zehn“ ab.
 
 Motiv: das Herz-Ass aus dem neuen Kartenset „Edelsteine“, leicht gedreht auf gelbem Grund (`#FDBE21`). Die Karte hat eine große „A“ oben links, darunter ein kleines und unten rechts ein großes facettiertes Herz, dazu die Kartenfläche mit vier Elfenbein-Facetten. Das „A“ ist als Pfad eingebettet, es braucht keine Schrift. Die Entwürfe liegen auf dem Design-Canvas im Abschnitt „App-Icon“: https://claude.ai/artifact/38uhDhuHXf8CP8EztF2X6e
 
