@@ -257,35 +257,46 @@ struct GameTableView<Driver: TableDriver>: View {
 
     // MARK: Querformat
 
+    /// Feste Flächen: Was in der linken Spalte passiert (Statuszeilen, Bilanz), verschiebt den Tisch nie.
     private func landscapeLayout(_ view: PlayerView) -> some View {
-        HStack(spacing: 12) {
-            leftColumn(view)
-                .frame(width: 156 * min(growth, 1.25))
-            VStack(spacing: 0) {
-                if myBidding || myTrumpChoice {
-                    HStack(alignment: .center, spacing: 12) {
-                        tableArea(view, showsCards: false, compact: true, landscape: true)
-                        Group {
-                            if myBidding {
-                                BidPanel(view: view, selection: $bidSelection, compact: true) { value in
-                                    withAnimation(.snappy) { driver.perform(.bid(seat: view.seat, value: value)) }
+        GeometryReader { geometry in
+            let leftWidth = 156 * min(growth, 1.25)
+            let spacing: CGFloat = 12
+            let rightWidth = max(0, geometry.size.width - leftWidth - spacing)
+            let handHeight = HandView.height(cardWidth: 66 * growth)
+            let tableHeight = max(0, geometry.size.height - handHeight)
+            HStack(alignment: .top, spacing: spacing) {
+                leftColumn(view)
+                    .frame(width: leftWidth, height: geometry.size.height, alignment: .top)
+                VStack(spacing: 0) {
+                    Group {
+                        if myBidding || myTrumpChoice {
+                            HStack(alignment: .center, spacing: 12) {
+                                tableArea(view, showsCards: false, compact: true, landscape: true)
+                                Group {
+                                    if myBidding {
+                                        BidPanel(view: view, selection: $bidSelection, compact: true) { value in
+                                            withAnimation(.snappy) { driver.perform(.bid(seat: view.seat, value: value)) }
+                                        }
+                                    } else {
+                                        TrumpChooserView { suit in
+                                            withAnimation(.snappy) { driver.perform(.chooseTrump(seat: view.seat, suit: suit)) }
+                                        }
+                                    }
                                 }
-                            } else {
-                                TrumpChooserView { suit in
-                                    withAnimation(.snappy) { driver.perform(.chooseTrump(seat: view.seat, suit: suit)) }
-                                }
+                                .frame(width: myTrumpChoice ? 330 : 280)
+                                .transition(.move(edge: .trailing).combined(with: .opacity))
                             }
+                        } else {
+                            tableArea(view, showsCards: view.phase != .bidding && view.phase != .choosingTrump, landscape: true)
                         }
-                        .frame(width: myTrumpChoice ? 330 : 280)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
                     }
-                    .frame(maxHeight: .infinity)
-                } else {
-                    tableArea(view, showsCards: view.phase != .bidding && view.phase != .choosingTrump, landscape: true)
-                        .frame(maxHeight: .infinity)
+                    .frame(width: rightWidth, height: tableHeight)
+                    hand(view, cardWidth: 66 * growth, maxStep: 50 * growth)
+                        .padding(.horizontal, 20)
+                        .frame(width: rightWidth)
                 }
-                hand(view, cardWidth: 66 * growth, maxStep: 50 * growth)
-                    .padding(.horizontal, 20)
+                .frame(width: rightWidth, height: geometry.size.height, alignment: .top)
             }
         }
         .padding(.horizontal, 4)
@@ -364,14 +375,6 @@ struct GameTableView<Driver: TableDriver>: View {
             let layout = TableLayout.make(size: geometry.size, me: view.seat, opponents: opponents(view),
                                           landscape: landscape, showsCards: !compact, growth: growth)
             ZStack {
-                if !compact {
-                    Ellipse()
-                        .strokeBorder(GemTable.ring, lineWidth: 1)
-                        .frame(width: layout.ringRadii.width * 2, height: layout.ringRadii.height * 2)
-                        .position(layout.center)
-                        .accessibilityHidden(true)
-                }
-
                 if showsCards {
                     ForEach(Array(layout.cardPoints.keys).sorted(), id: \.self) { seat in
                         CardSlot(gem: Gem(colorIndex: seat), width: layout.cardWidth)

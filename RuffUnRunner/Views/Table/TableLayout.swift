@@ -14,7 +14,6 @@ struct TableLayout {
     var stoneSize: CGFloat
     var seatWidth: CGFloat
     var nameSize: CGFloat
-    var ringRadii: CGSize
 
     /// Höhe für die Beschriftung „führt“ über einer Karte.
     static let leadLabelHeight: CGFloat = 16
@@ -85,8 +84,7 @@ struct TableLayout {
             for (seat, angle) in zip(opponents, angles) { seats[seat] = point(angle, rxS, ryS, cy: cy) }
             return TableLayout(center: CGPoint(x: cx, y: cy), focus: CGPoint(x: cx, y: cy - min(ryS * 0.3, 30)),
                                seatPoints: seats, cardPoints: [:],
-                               cardWidth: base.card, stoneSize: stone, seatWidth: base.seatWidth, nameSize: base.name,
-                               ringRadii: CGSize(width: rxS * 0.98, height: ryS * 0.82))
+                               cardWidth: base.card, stoneSize: stone, seatWidth: base.seatWidth, nameSize: base.name)
         }
 
         let ryFactors: [CGFloat] = landscape ? [0.56, 0.7, 0.85, 0.95, 1.05, 1.2, 1.4, 1.6]
@@ -150,8 +148,7 @@ struct TableLayout {
                         for (seat, angle) in zip(opponents, angles) { cards[seat] = point(angle, rxC, ryC, cy: cy) }
                         let layout = TableLayout(center: CGPoint(x: cx, y: cy), focus: CGPoint(x: cx, y: cy),
                                                  seatPoints: seats, cardPoints: cards,
-                                                 cardWidth: cardW, stoneSize: stone, seatWidth: seatW, nameSize: base.name,
-                                                 ringRadii: CGSize(width: rxS * 0.98, height: ryS * 0.82))
+                                                 cardWidth: cardW, stoneSize: stone, seatWidth: seatW, nameSize: base.name)
                         if !clash && fits { return layout }
                         fallback = layout
                     }
@@ -162,7 +159,7 @@ struct TableLayout {
         return fallback ?? TableLayout(center: CGPoint(x: cx, y: height / 2), focus: CGPoint(x: cx, y: height / 2),
                                        seatPoints: [:], cardPoints: [:],
                                        cardWidth: base.card * 0.55, stoneSize: base.stone * 0.8,
-                                       seatWidth: base.seatWidth, nameSize: base.name, ringRadii: .zero)
+                                       seatWidth: base.seatWidth, nameSize: base.name)
     }
 
     private static func overlaps(_ rects: [CGRect]) -> Bool {

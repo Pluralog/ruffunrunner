@@ -342,8 +342,7 @@ struct InfoBar: View {
                 BalanceCell(view: view)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .frame(minHeight: 52)
-            .padding(.vertical, 4)
+            .frame(height: 56)
             Hairline()
         }
     }
@@ -385,7 +384,7 @@ struct MySeatBar: View {
             score
         }
         .padding(.horizontal, 16)
-        .frame(minHeight: 62)
+        .frame(height: 62)
         .background(surface)
     }
 
@@ -402,21 +401,22 @@ struct MySeatBar: View {
                 Spacer(minLength: 4)
                 score
             }
-            if let statusTitle {
-                VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 2) {
+                if let statusTitle {
                     Text(statusTitle)
                         .font(.app(15, .heavy))
                         .foregroundStyle(view.isMyTurn ? GemTable.accent : GemTable.text)
-                    if let statusDetail {
-                        Text(statusDetail)
-                            .font(.app(12, .semibold))
-                            .foregroundStyle(GemTable.textSecondary)
-                    }
                 }
-                .lineLimit(2)
-                .minimumScaleFactor(0.7)
-                .fixedSize(horizontal: false, vertical: true)
+                if let statusDetail {
+                    Text(statusDetail)
+                        .font(.app(12, .semibold))
+                        .foregroundStyle(GemTable.textSecondary)
+                }
             }
+            .lineLimit(2)
+            .minimumScaleFactor(0.7)
+            // Immer gleich hoch, auch ohne Status – die Box springt nicht.
+            .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44, alignment: .topLeading)
         }
         .padding(12)
         .background(surface)
@@ -580,7 +580,8 @@ struct StatusLine: View {
         .multilineTextAlignment(.center)
         .lineLimit(1)
         .minimumScaleFactor(0.75)
-        .frame(maxWidth: .infinity, minHeight: 52)
+        .frame(maxWidth: .infinity)
+        .frame(height: 56)
         .animation(.default, value: status?.title)
         .accessibilityElement(children: .combine)
     }

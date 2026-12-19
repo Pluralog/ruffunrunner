@@ -13,7 +13,6 @@ enum GemTable {
     static let text = Color(hex: 0xF4EFE6)
     static let textSecondary = Color(hex: 0xF4EFE6).opacity(0.62)
     static let hairline = Color.white.opacity(0.08)
-    static let ring = Color.white.opacity(0.07)
     static let controlBorder = Color.white.opacity(0.14)
     static let controlFill = Color.white.opacity(0.03)
 
