@@ -40,12 +40,37 @@ struct GameTableView<Driver: TableDriver>: View {
 
     /// Querformat nach Seitenverhältnis – so bekommt auch das iPad quer das Querformat-Layout.
     @State private var screenSize: CGSize = .zero
+    /// Seitlicher Sicherheitsrand (Notch/Dynamic Island im Querformat). Auf dem iPad 0 – dann braucht der Tisch eigenen Rand.
+    @State private var sideSafeInset: CGFloat = 0
     private var isLandscape: Bool { screenSize.width > screenSize.height }
-    /// Auf großen Flächen (iPad) wachsen Hand und Tisch mit.
+
+    /// iPad und große Fenster: Der Tisch wird für höchstens 700 pt an der kurzen Seite angeordnet und dann
+    /// gleichmäßig vergrößert – Schrift, Steine, Knöpfe und Tippflächen wachsen mit, die Proportionen bleiben.
+    /// iPhone und schmale Fenster (Split View, Slide Over) bleiben bei 1.
+    static func uiScale(for size: CGSize) -> CGFloat {
+        let short = min(size.width, size.height)
+        guard short > 0 else { return 1 }
+        return min(1.45, max(1, short / 700))
+    }
+
+    /// Fläche, für die der Tisch angeordnet wird (vor dem Vergrößern).
+    private var layoutSize: CGSize {
+        let scale = Self.uiScale(for: screenSize)
+        return CGSize(width: screenSize.width / scale, height: screenSize.height / scale)
+    }
+
+    /// Innerhalb der angeordneten Fläche wachsen Hand und Tisch zusätzlich mit.
     private var growth: CGFloat {
         guard screenSize != .zero else { return 1 }
-        let short = min(screenSize.width, screenSize.height)
+        let short = min(layoutSize.width, layoutSize.height)
         return min(1.5, max(1, short / (isLandscape ? 390 : 400)))
+    }
+
+    /// Tisch (Steine, Kartenplätze) darf auf großen Flächen etwas stärker wachsen als die Hand.
+    private var tableGrowth: CGFloat {
+        guard screenSize != .zero else { return 1 }
+        let short = min(layoutSize.width, layoutSize.height)
+        return min(1.75, max(1, short / (isLandscape ? 390 : 400)))
     }
     private var style: CardStyle { settings.cardSet.style }
 
@@ -56,6 +81,9 @@ struct GameTableView<Driver: TableDriver>: View {
             .onDisappear { Orientation.lockPortrait() }
             .statusBarHidden(verticalSizeClass == .compact)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { screenSize = $0 }
+            .onGeometryChange(for: CGFloat.self) {
+                min($0.safeAreaInsets.leading, $0.safeAreaInsets.trailing)
+            } action: { sideSafeInset = $0 }
             .persistentSystemOverlays(.hidden)
     }
 
@@ -63,19 +91,26 @@ struct GameTableView<Driver: TableDriver>: View {
         ZStack {
             GemTableBackground()
 
-            Group {
-                if isLandscape {
-                    landscapeLayout(view)
-                } else {
-                    portraitLayout(view)
+            GeometryReader { geometry in
+                let scale = Self.uiScale(for: geometry.size)
+                Group {
+                    if isLandscape {
+                        landscapeLayout(view)
+                    } else {
+                        portraitLayout(view)
+                    }
                 }
+                .animation(.snappy, value: isLandscape)
+                .animation(.snappy, value: view.phase)
+                // Im gleichen (unvergrößerten) Raum wie Tisch und Du-Leiste messen, sonst landet der Stich daneben.
+                .coordinateSpace(.named(gemTableRootSpace))
+                .frame(width: geometry.size.width / scale, height: geometry.size.height / scale)
+                .scaleEffect(scale)
+                .frame(width: geometry.size.width, height: geometry.size.height)
             }
-            .animation(.snappy, value: isLandscape)
-            .animation(.snappy, value: view.phase)
 
             overlays(view)
         }
-        .coordinateSpace(.named(gemTableRootSpace))
         .environment(\.cardStyle, style)
         .sheet(isPresented: $showScorePad) {
             ScorePadView(names: driver.playerNames, results: view.results, schedule: view.schedule,
@@ -157,7 +192,8 @@ struct GameTableView<Driver: TableDriver>: View {
 
             if myBidding || myTrumpChoice {
                 tableArea(view, showsCards: false, compact: true)
-                    .frame(height: 228)
+                    .frame(minHeight: 180, maxHeight: 228 * growth)
+                    .layoutPriority(1)
                 Group {
                     if myBidding {
                         BidPanel(view: view, selection: $bidSelection) { value in
@@ -169,11 +205,13 @@ struct GameTableView<Driver: TableDriver>: View {
                         }
                     }
                 }
+                .frame(maxWidth: 520)
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 Spacer(minLength: 8)
-                hand(view, cardWidth: 56 * growth, maxStep: 44 * growth)
+                // iPad hochkant: genug Höhe, die Hand darf bei der Ansage größer sein.
+                hand(view, cardWidth: 56 * growth * (Self.uiScale(for: screenSize) > 1 ? 1.25 : 1), maxStep: 44 * growth)
                     .padding(.horizontal, 16)
                 orderNote(view)
                     .padding(.vertical, 8)
@@ -275,7 +313,7 @@ struct GameTableView<Driver: TableDriver>: View {
                                 tableArea(view, showsCards: false, compact: true, landscape: true)
                                 Group {
                                     if myBidding {
-                                        BidPanel(view: view, selection: $bidSelection, compact: true) { value in
+                                        BidPanel(view: view, selection: $bidSelection, compact: layoutSize.height < 560) { value in
                                             withAnimation(.snappy) { driver.perform(.bid(seat: view.seat, value: value)) }
                                         }
                                     } else {
@@ -284,7 +322,7 @@ struct GameTableView<Driver: TableDriver>: View {
                                         }
                                     }
                                 }
-                                .frame(width: myTrumpChoice ? 330 : 280)
+                                .frame(width: (myTrumpChoice ? 330 : 280) * min(growth, 1.3))
                                 .transition(.move(edge: .trailing).combined(with: .opacity))
                             }
                         } else {
@@ -299,7 +337,7 @@ struct GameTableView<Driver: TableDriver>: View {
                 .frame(width: rightWidth, height: geometry.size.height, alignment: .top)
             }
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, sideSafeInset > 8 ? 4 : 20)
         .padding(.top, 10)
     }
 
@@ -338,6 +376,7 @@ struct GameTableView<Driver: TableDriver>: View {
         CircleIconButton(systemImage: "chevron.left", label: "Zurück") {
             confirmExit = true
         }
+        .keyboardShortcut(.cancelAction)
     }
 
     private func tricksButton(_ view: PlayerView) -> some View {
@@ -373,7 +412,7 @@ struct GameTableView<Driver: TableDriver>: View {
     private func tableArea(_ view: PlayerView, showsCards: Bool, compact: Bool = false, landscape: Bool = false) -> some View {
         GeometryReader { geometry in
             let layout = TableLayout.make(size: geometry.size, me: view.seat, opponents: opponents(view),
-                                          landscape: landscape, showsCards: !compact, growth: growth)
+                                          landscape: landscape, showsCards: !compact, growth: tableGrowth)
             ZStack {
                 if showsCards {
                     ForEach(Array(layout.cardPoints.keys).sorted(), id: \.self) { seat in
@@ -572,6 +611,7 @@ struct GameTableView<Driver: TableDriver>: View {
                                      onShowTricks: { showTricks = true }) {
                         withAnimation { driver.perform(.startNextRound) }
                     }
+                    .frame(maxWidth: 560)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
                     .frame(maxWidth: .infinity)

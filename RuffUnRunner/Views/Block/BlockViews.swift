@@ -61,6 +61,7 @@ struct BlockSetupView: View {
             }
         }
         .themedList()
+        .readableWidth()
         .font(.app(17, .medium))
         .tint(GemTable.textSecondary)
         .navigationTitle("Block-Modus")
@@ -230,6 +231,7 @@ struct BlockModeView: View {
             }
         }
         .themedList()
+        .readableWidth(760)
         .font(.app(17, .medium))
         .sensoryFeedback(.success, trigger: sheet.results.count)
     }

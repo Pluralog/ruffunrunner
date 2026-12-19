@@ -92,6 +92,7 @@ struct RuleSheetView: View {
                 .gemRow()
             }
             .themedList()
+            .readableWidth()
             .font(.app(17, .medium))
             .tint(GemTable.textSecondary)
             .navigationTitle("Regeln")

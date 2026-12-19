@@ -239,6 +239,12 @@ extension View {
             .listRowSeparatorTint(GemTable.hairline)
     }
 
+    /// Begrenzt die Inhaltsbreite von ScrollView, List und Form auf großen Flächen (iPad, breite Fenster).
+    /// Hintergrund und Rollbalken bleiben am Rand, nur der Inhalt rückt in die Mitte.
+    func readableWidth(_ maxWidth: CGFloat = 680) -> some View {
+        modifier(ReadableWidth(maxWidth: maxWidth))
+    }
+
     /// Zeilenhintergrund in Formularen: kein grauer Kasten, nur ein Hauch.
     func gemRow() -> some View {
         listRowBackground(Color.white.opacity(0.04))
@@ -403,5 +409,78 @@ struct ChipPicker<Value: Hashable>: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
+    }
+}
+
+// MARK: - Große Flächen
+
+private struct ReadableWidth: ViewModifier {
+    let maxWidth: CGFloat
+    @State private var width: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .contentMargins(.horizontal, max(0, (width - maxWidth) / 2), for: .scrollContent)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+}
+
+#if DEBUG
+/// Nur Debug-Build: `-demoCanvas 1376x1032` zeigt die App in genau dieser logischen Größe, verkleinert auf das Fenster.
+/// So lassen sich Querformat und schmale Split-View-Breiten im Simulator prüfen, ohne das Gerät zu drehen.
+struct DemoCanvas: ViewModifier {
+    private let size: CGSize? = {
+        guard let parts = UserDefaults.standard.string(forKey: "demoCanvas")?.split(separator: "x").compactMap({ Double($0) }),
+              parts.count == 2 else { return nil }
+        return CGSize(width: parts[0], height: parts[1])
+    }()
+
+    /// `-demoRotate YES`: Die Fläche wird um 90° gedreht gezeigt (z. B. `-demoCanvas 1376x1032` auf einem iPad im
+    /// Hochformat). Das Bildschirmfoto danach mit `sips -r 90` zurückdrehen – ergibt Querformat-Screenshots,
+    /// ohne den Simulator zu drehen. Statusleiste aus, Ränder wie im Querformat.
+    private let rotate = UserDefaults.standard.bool(forKey: "demoRotate")
+
+    func body(content: Content) -> some View {
+        if let size, rotate {
+            GeometryReader { geometry in
+                content
+                    .safeAreaPadding(.top, 24)
+                    .safeAreaPadding(.bottom, 20)
+                    .frame(width: size.width, height: size.height)
+                    .clipped()
+                    .rotationEffect(.degrees(-90))
+                    .frame(width: size.height, height: size.width)
+                    .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
+            }
+            .ignoresSafeArea()
+            .background(.black)
+            .statusBarHidden()
+        } else if let size {
+            GeometryReader { geometry in
+                let scale = min(geometry.size.width / size.width, geometry.size.height / size.height, 1)
+                content
+                    .frame(width: size.width, height: size.height)
+                    .clipped()
+                    .scaleEffect(scale)
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+            }
+            .ignoresSafeArea()
+            .background(.black)
+        } else {
+            content
+        }
+    }
+}
+#endif
+
+extension View {
+    /// Siehe `DemoCanvas`; im Release ohne Wirkung.
+    @ViewBuilder
+    func demoCanvas() -> some View {
+        #if DEBUG
+        modifier(DemoCanvas())
+        #else
+        self
+        #endif
     }
 }

@@ -54,6 +54,7 @@ struct BidPanel: View {
                 Text(confirmTitle)
             }
             .buttonStyle(PrimaryButtonStyle(height: compact ? 44 : 52))
+            .keyboardShortcut(.defaultAction)
             .disabled(selection == nil)
         }
     }
@@ -76,6 +77,8 @@ struct BidPanel: View {
                 .contentShape(shape)
         }
         .buttonStyle(.plain)
+        .modifier(DigitShortcut(value: value))
+        .hoverEffect(.highlight)
         .disabled(forbidden)
         .opacity(forbidden ? 0.35 : 1)
         .accessibilityLabel(forbidden ? "\(value), gesperrt" : "\(value)")
@@ -236,6 +239,7 @@ struct RoundSummaryView: View {
                         }
                         Button(view.isLastRound ? "Zum Endstand" : "Nächste Runde", action: onContinue)
                             .buttonStyle(PrimaryButtonStyle())
+                            .keyboardShortcut(.defaultAction)
                     }
                     .frame(maxWidth: 420)
                 } else {
@@ -266,5 +270,18 @@ struct RoundSummaryView: View {
         let cards = result.cards == 1 ? String(localized: "1 Karte") : String(localized: "\(result.cards) Karten")
         let hits = (0..<view.playerCount).filter(result.hit).count
         return String(localized: "\(cards) · \(hits) von \(view.playerCount) getroffen")
+    }
+}
+
+/// Hardware-Tastatur (iPad mit Tastatur): Ziffern 0–9 wählen die Ansage, Return sagt an.
+private struct DigitShortcut: ViewModifier {
+    let value: Int
+
+    func body(content: Content) -> some View {
+        if (0...9).contains(value), let digit = String(value).first {
+            content.keyboardShortcut(KeyEquivalent(digit), modifiers: [])
+        } else {
+            content
+        }
     }
 }

@@ -21,9 +21,11 @@ struct RuffUnRunnerApp: App {
     }
 }
 
-/// Menüs sind auf Hochformat festgelegt, nur der Spieltisch darf frei gedreht werden.
+/// iPhone: Menüs sind auf Hochformat festgelegt, nur der Spieltisch darf frei gedreht werden.
+/// iPad: alle Ausrichtungen immer erlaubt – Voraussetzung für Split View, Slide Over und Stage Manager.
 final class AppDelegate: NSObject, UIApplicationDelegate {
-    static var allowedOrientations: UIInterfaceOrientationMask = .portrait
+    @MainActor static var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+    @MainActor static var allowedOrientations: UIInterfaceOrientationMask = isPad ? .all : .portrait
 
     func application(_ application: UIApplication,
                      supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
@@ -35,12 +37,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 enum Orientation {
     /// Spieltisch: Drehen erlauben. Es wird nichts erzwungen – hält man das iPhone quer, dreht die Ansicht mit.
     static func allowRotation() {
+        guard !AppDelegate.isPad else { return }
         AppDelegate.allowedOrientations = .allButUpsideDown
         refresh()
     }
 
-    /// Zurück in die Menüs: wieder Hochformat.
+    /// Zurück in die Menüs: auf dem iPhone wieder Hochformat. Das iPad bleibt, wie man es hält.
     static func lockPortrait() {
+        guard !AppDelegate.isPad else { return }
         AppDelegate.allowedOrientations = .portrait
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
             scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { _ in }

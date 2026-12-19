@@ -6,7 +6,8 @@ import SwiftUI
 struct StatisticsView: View {
     @Query(sort: \GameRecord.date) private var records: [GameRecord]
 
-    private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+    /// Zwei Kacheln nebeneinander auf dem iPhone, drei auf dem iPad.
+    private let columns = [GridItem(.adaptive(minimum: 160), spacing: 12)]
 
     var body: some View {
         let stats = PlayerStatistics(records: records)
@@ -83,6 +84,7 @@ struct StatisticsView: View {
             }
             .padding(16)
         }
+        .readableWidth(900)
         .background(GemTableBackground())
         .navigationTitle("Statistik")
     }

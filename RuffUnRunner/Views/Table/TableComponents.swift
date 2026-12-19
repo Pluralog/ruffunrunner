@@ -630,6 +630,10 @@ struct HandView: View {
                         .cardShadow(locked ? nil : gem, scale: 0.9)
                         .rotationEffect(.degrees(Double(distance) * 1.5), anchor: .bottom)
                         .matchedGeometryEffect(id: card.id, in: namespace)
+                        // Zeiger (Trackpad, Maus): spielbare Karten heben sich unter dem Zeiger.
+                        .contentShape(.hoverEffect, .rect(cornerRadius: cardW * 0.08))
+                        .hoverEffect(.lift)
+                        .hoverEffectDisabled(!playable)
                         .position(x: start + step * CGFloat(index),
                                   y: topY + abs(distance) * 1.5 + (locked ? Self.lockDrop : 0) + drag)
                         .zIndex(Double(index))

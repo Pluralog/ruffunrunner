@@ -1,6 +1,6 @@
 # Ruff un Runner
 
-iOS-App für das Kartenspiel Rauf und Runter (Sticheraten). 3–6 Personen, 32er- oder 52er-Blatt,
+Universelle App (iPhone und iPad) für das Kartenspiel Rauf und Runter (Sticheraten). 3–6 Personen, 32er- oder 52er-Blatt,
 solo gegen Bots, online über Game Center oder als Spielblock am echten Tisch.
 
 ## Technik
@@ -39,7 +39,35 @@ Vorlage: `Design/Spieltisch/README.md` (Spieltisch) und `Design/Herz-Ass/` (App-
 
 Debug-Build, für Screenshots im Simulator (Startargumente): `-demoTable 4` startet eine Solo-Partie,
 `-demoAutoplay YES` lässt einen Bot deinen Platz spielen, `-demoNoBlind YES` ohne Blinde Runde,
-`-demoLandscape YES` erzwingt Querformat, `-demoScreen settings|stats|block|rules` öffnet einen Bereich.
+`-demoLandscape YES` erzwingt Querformat (nur iPhone), `-demoScreen settings|stats|block|rules` öffnet einen Bereich,
+`-demoRound N` lässt Bots bis Runde N vorspielen, `-demoHold YES` hält Autoplay am Rundenende an (Rundenübersicht).
+Fürs iPad: `-demoCanvas 1376x1032` zeigt die App in genau dieser logischen Größe (verkleinert ins Fenster) –
+so lassen sich Querformat und Split-View-Breiten wie `375x1032` prüfen, ohne zu drehen. `-demoWindow 1032x1376`
+vergrößert das Fenster (iPadOS-Fenstermodus, nur vergrößern möglich). `-demoRotate YES` zeigt die Canvas um 90° gedreht:
+so entstehen auf einem iPad im Hochformat echte Querformat-Screenshots (danach `sips -r 90`), ohne den Simulator zu drehen.
+
+### App-Store-Screenshots
+
+`Design/Screenshots/iPhone-6.9` (2868 × 1320, iPhone 18 Pro Max) und `Design/Screenshots/iPad-13` (2752 × 2064,
+iPad Pro 13″), jeweils Querformat: Ansage, Stich, Rundenende, Endstand. Beispiel iPad:
+
+```sh
+xcrun simctl launch <iPad> de.pluralog.RuffUnRunner -demoTable 6 -demoRound 9 -demoNoBlind YES \
+  -demoCanvas 1376x1032 -demoRotate YES
+xcrun simctl io <iPad> screenshot ipad.png && sips -r 90 ipad.png
+```
+
+Auf dem iPhone statt Canvas/Rotate `-demoLandscape YES`. Für Spielszenen `-demoAutoplay YES` dazunehmen.
+
+### iPad
+
+- Alle vier Ausrichtungen, Split View, Slide Over und frei skalierbare Fenster. Die Hochformat-Sperre der Menüs
+  gilt nur auf dem iPhone (`Orientation` in `RuffUnRunnerApp.swift`).
+- Spieltisch: Ab 700 pt an der kurzen Seite wird der Tisch für 700 pt angeordnet und gleichmäßig vergrößert
+  (`GameTableView.uiScale`, höchstens 1,45). Hoch-/Querformat richtet sich nach dem Seitenverhältnis, nicht nach dem Gerät.
+- Menüs und Formulare: `readableWidth(_:)` begrenzt die Inhaltsbreite; der Start wird ab 860 pt zweispaltig.
+- Tastatur: Ziffern 0–9 wählen die Ansage, Return bestätigt bzw. startet die nächste Runde, Esc fragt nach dem Verlassen.
+  Mit Trackpad heben sich spielbare Karten unter dem Zeiger.
 
 UI, Bots und Online-Gäste bekommen immer nur eine `PlayerView`, nie den vollen Zustand. Deshalb sieht
 online niemand fremde Karten, und Bots spielen ehrlich.
@@ -64,8 +92,12 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 xcodebuild -project RuffUnRunner.xcodeproj -scheme RuffUnRunner -destination 'generic/platform=iOS' \
   -configuration Release -archivePath build/RuffUnRunner.xcarchive -allowProvisioningUpdates archive
 xcodebuild -exportArchive -archivePath build/RuffUnRunner.xcarchive \
-  -exportOptionsPlist ExportOptions.plist -exportPath build/export -allowProvisioningUpdates
+  -exportOptionsPlist ExportOptions.plist -exportPath build/export -allowProvisioningUpdates \
+  -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_<KEY_ID>.p8 \
+  -authenticationKeyID <KEY_ID> -authenticationKeyIssuerID <ISSUER_ID>
 ```
+
+Die `-authentication…`-Angaben (Teamschlüssel, siehe unten) braucht es, wenn Xcode „Failed to Use Accounts“ meldet.
 
 Der zweite Befehl lädt direkt zu App Store Connect hoch (`destination = upload` in `ExportOptions.plist`).
 
@@ -77,11 +109,17 @@ Texte aus `Design/AppStore-Texte.md` ohne Web-Oberfläche eintragen:
 python3 scripts/asc.py check      # Version, Builds, vorhandene Texte
 python3 scripts/asc.py metadata   # Untertitel, Werbetext, Beschreibung, Schlüsselwörter
 python3 scripts/asc.py testinfo   # „Was soll getestet werden?“ für den neuesten Build
+python3 scripts/asc.py appinfo    # Kategorie, Altersfreigabe 4+, Rechte, URLs, Prüfkontakt/-hinweise, neuester Build
+python3 scripts/asc.py pricing    # kostenlos, alle Länder (nur einmal nötig)
+python3 scripts/asc.py screenshots  # Design/Screenshots hochladen, ersetzt die vorhandenen
 ```
+
+Nicht per API möglich, nur im Browser: die Datenschutzangaben („App-Datenschutz“: keine Daten erfasst) und das
+Einreichen selbst. Support- und Datenschutz-URL zeigen auf dieses Repository (`docs/PRIVACY.md`, Issues).
 
 Der API-Schlüssel ist ein Teamschlüssel für alle Apps und liegt außerhalb der Projekte:
 `~/.appstoreconnect/private_keys/AuthKey_<KEY_ID>.p8` und `~/.appstoreconnect/asc.json`
-(`{"key_id": …, "issuer_id": …}`). Zur Prüfung eingereicht wird nichts.
+(`{"key_id": …, "issuer_id": …, "review_contact": {…}}`, der Prüfkontakt steht nur dort). Zur Prüfung eingereicht wird nichts.
 
 Mit einem kostenlosen (persönlichen) Team gibt es weder Game Center noch iCloud. Dann `CODE_SIGN_ENTITLEMENTS`
 leeren: Solo- und Block-Modus laufen trotzdem, gespeichert wird lokal.

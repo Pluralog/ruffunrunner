@@ -45,12 +45,28 @@ ALLES IM BLICK
 
 Kein Konto nötig, keine Werbung, keine Datensammlung. Solo- und Block-Modus funktionieren auch offline.
 
+## Support-URL
+
+https://github.com/Pluralog/ruffunrunner/issues
+
+## Datenschutz-URL
+
+https://github.com/Pluralog/ruffunrunner/blob/main/docs/PRIVACY.md
+
+## Hinweise für die Prüfung (App Review Notes, Englisch)
+
+No account or login is required. To try the game right away, tap "Solo-Partie" or choose a computer level (Locker, Normal, Profi) on the start screen: you play against computer opponents, fully offline.
+
+"Online spielen" uses Game Center for real-time matches with friends (invitations or automatic matching). It needs at least two Game Center accounts; if a player disconnects, a computer opponent takes over the seat. The "Block-Modus" is a score sheet for playing with real cards at a table.
+
+The app collects no data: no analytics, no ads, no tracking. Game state and statistics are stored only on the device. The app is in German.
+
 ## TestFlight – Was soll getestet werden? (für interne Tests optional)
 
-Erster Testbuild. Bitte ausprobieren:
-• Solo-Partie gegen Bots in allen drei Stufen, auch mit 3 und mit 6 Personen
-• Regel-Einstellungen und eigene Vorlagen
-• Block-Modus mit echten Karten
-• Online-Partie über Game Center (mindestens zwei Geräte, beide bei Game Center angemeldet)
-• Spieltisch im Querformat
+Neu in diesem Build: Ruff un Runner läuft jetzt auch nativ auf dem iPad. Bitte ausprobieren:
+• Spieltisch auf dem iPad im Hoch- und Querformat, auch beim Drehen mitten im Spiel
+• Split View, Slide Over und Fenster in verschiedenen Größen (Stage Manager / Fenstermodus)
+• Menüs, Einstellungen, Statistik und Regeln auf dem großen Bildschirm
+• Mit Tastatur: Ziffern 0–9 für die Ansage, Return bestätigt, Esc zum Verlassen; mit Trackpad Karten antippen
+• Auf dem iPhone sollte alles wie bisher aussehen
 Fehler und Ideen bitte per Screenshot in TestFlight melden (Screenshot machen → „Feedback senden“).

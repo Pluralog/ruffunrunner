@@ -38,28 +38,35 @@ struct FinalStandingsView: View {
             .sorted { $0.1 < $1.1 }
     }
 
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @State private var size: CGSize = .zero
+
+    /// Nebeneinander, wenn die Fläche breit genug ist: iPhone quer, iPad quer, breite Fenster.
+    private var sideBySide: Bool { size.width >= 640 && size.width > size.height * 0.9 }
+    /// iPhone quer: wenig Höhe – engere Zeilen, damit Rangliste und Knöpfe ohne Scrollen passen.
+    private var compact: Bool { sideBySide && size.height < 500 }
 
     var body: some View {
         ZStack {
             GemTableBackground()
             ScrollView {
-                VStack(spacing: 20) {
+                VStack(spacing: compact ? 12 : 20) {
                     VStack(spacing: 2) {
                         Text("Endstand")
-                            .font(.app(32, .heavy))
+                            .font(.app(compact ? 26 : 32, .heavy))
                             .foregroundStyle(GemTable.text)
                         Text(winnerLine)
                             .font(.app(15, .semibold))
                             .foregroundStyle(GemTable.textSecondary)
                     }
-                    .padding(.top, 8)
+                    .padding(.top, compact ? 0 : 8)
 
-                    if verticalSizeClass == .compact {
+                    if sideBySide {
+                        // Diagramm so hoch wie die Rangliste.
                         HStack(alignment: .top, spacing: 16) {
                             standings.frame(maxWidth: .infinity)
-                            chartPanel.frame(maxWidth: .infinity)
+                            chartPanel.frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
+                        .fixedSize(horizontal: false, vertical: true)
                     } else {
                         standings
                         chartPanel
@@ -94,9 +101,14 @@ struct FinalStandingsView: View {
                     }
                     .frame(maxWidth: 520)
                 }
-                .padding(20)
+                .padding(compact ? 14 : 20)
+                .frame(maxWidth: sideBySide ? 1000 : 640)
+                .frame(maxWidth: .infinity)
+                // Auf großen Flächen (iPad) mittig statt oben angeklebt; scrollt weiterhin, wenn es nicht passt.
+                .frame(minHeight: size.height)
             }
         }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .task { renderShareImage() }
     }
 
@@ -109,12 +121,12 @@ struct FinalStandingsView: View {
     }
 
     private var standings: some View {
-        StandingsList(names: names, ranking: ranking, totals: totals, highlightSeat: highlightSeat)
+        StandingsList(names: names, ranking: ranking, totals: totals, highlightSeat: highlightSeat, compact: compact)
     }
 
     private var chartPanel: some View {
         ScoreChart(names: names, results: results)
-            .frame(height: 200)
+            .frame(minHeight: 200, maxHeight: sideBySide ? .infinity : 200)
             .panel()
     }
 
@@ -145,6 +157,7 @@ private struct StandingsList: View {
     let ranking: [(seat: Int, place: Int)]
     let totals: [Int]
     let highlightSeat: Int?
+    var compact = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -156,19 +169,19 @@ private struct StandingsList: View {
                         .font(.app(17, .heavy).monospacedDigit())
                         .foregroundStyle(entry.place == 1 ? GemTable.accent : GemTable.textSecondary)
                         .frame(width: 28, alignment: .leading)
-                    StoneView(gem: Gem(colorIndex: entry.seat), size: entry.place == 1 ? 36 : 30)
+                    StoneView(gem: Gem(colorIndex: entry.seat), size: (entry.place == 1 ? 36 : 30) * (compact ? 0.75 : 1))
                         .frame(width: 36)
                     Text(isMe ? String(localized: "Du") : names[entry.seat])
-                        .font(.app(19, isMe ? .heavy : .semibold))
+                        .font(.app(compact ? 17 : 19, isMe ? .heavy : .semibold))
                         .foregroundStyle(isMe ? GemTable.accent : GemTable.text)
                         .lineLimit(1)
                     Spacer()
                     Text("\(totals[entry.seat])")
-                        .font(.app(24, .heavy).monospacedDigit())
+                        .font(.app(compact ? 20 : 24, .heavy).monospacedDigit())
                         .foregroundStyle(GemTable.text)
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .padding(.vertical, compact ? 5 : 10)
                 .accessibilityElement(children: .combine)
             }
         }

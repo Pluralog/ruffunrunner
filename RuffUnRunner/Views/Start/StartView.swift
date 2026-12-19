@@ -17,6 +17,7 @@ struct StartView: View {
     @State private var path = NavigationPath()
     @State private var showRules = false
     @State private var showMatchmaker = false
+    @State private var width: CGFloat = 0
 
     enum Destination: Hashable {
         case block, statistics, settings
@@ -28,20 +29,13 @@ struct StartView: View {
             ScrollView {
                 VStack(spacing: 28) {
                     header
-
-                    VStack(spacing: 28) {
-                        if let saved = unfinished.first {
-                            continueSection(saved)
-                        }
-                        computerSection
-                        friendsSection
-                        rulesSection
-                        statisticsSection
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 32)
+                    sections
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 32)
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .readableWidth(isWide ? 1080 : 640)
             .scrollIndicators(.hidden)
             .background(GemTableBackground())
             .ignoresSafeArea(edges: .top)
@@ -54,6 +48,7 @@ struct StartView: View {
                 }
             }
         }
+        .demoCanvas()
         .fullScreenCover(item: $activeGame) { game in
             Group {
                 switch game {
@@ -65,6 +60,7 @@ struct StartView: View {
                     BlockModeView(model: model) { activeGame = nil }
                 }
             }
+            .demoCanvas()
             .environment(settings)
             .environment(\.cardStyle, settings.cardSet.style)
             .preferredColorScheme(.dark)
@@ -105,6 +101,40 @@ struct StartView: View {
         #if DEBUG
         .task { startDemoIfRequested() }
         #endif
+    }
+
+    /// Breite Fenster (iPad quer, große Stage-Manager-Fenster): zwei Spalten.
+    private var isWide: Bool { width >= 860 }
+
+    @ViewBuilder
+    private var sections: some View {
+        if isWide {
+            HStack(alignment: .top, spacing: 28) {
+                VStack(spacing: 28) {
+                    if let saved = unfinished.first {
+                        continueSection(saved)
+                    }
+                    computerSection
+                }
+                .frame(maxWidth: .infinity)
+                VStack(spacing: 28) {
+                    friendsSection
+                    rulesSection
+                    statisticsSection
+                }
+                .frame(maxWidth: .infinity)
+            }
+        } else {
+            VStack(spacing: 28) {
+                if let saved = unfinished.first {
+                    continueSection(saved)
+                }
+                computerSection
+                friendsSection
+                rulesSection
+                statisticsSection
+            }
+        }
     }
 
     // MARK: Kopfbereich
@@ -294,9 +324,16 @@ struct StartView: View {
     /// Nur Debug-Build, für Screenshots im Simulator:
     /// `-demoTable 4` startet direkt eine Solo-Partie mit 4 Personen, `-demoAutoplay YES` lässt einen Bot deinen Platz spielen,
     /// `-demoNoBlind YES` ohne Blinde Runde, `-demoLandscape YES` im Querformat,
-    /// `-demoScreen settings|stats|block|rules` öffnet einen Bereich.
+    /// `-demoScreen settings|stats|block|rules` öffnet einen Bereich, `-demoWindow 1032x1376` setzt die Fenstergröße (iPad).
     private func startDemoIfRequested() {
         let defaults = UserDefaults.standard
+        if let size = defaults.string(forKey: "demoWindow")?.split(separator: "x").compactMap({ Double($0) }), size.count == 2 {
+            // iPad: Fenstergröße festlegen, z. B. `-demoWindow 1376x1032` für Vollbild quer (iPad Pro 13").
+            for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+                scene.sizeRestrictions?.minimumSize = CGSize(width: size[0], height: size[1])
+                scene.sizeRestrictions?.maximumSize = CGSize(width: size[0], height: size[1])
+            }
+        }
         switch defaults.string(forKey: "demoScreen") {
         case "settings": path.append(Destination.settings)
         case "stats": path.append(Destination.statistics)
@@ -326,7 +363,9 @@ struct StartView: View {
         Task { @MainActor in
             while activeGame != nil {
                 try? await Task.sleep(for: .seconds(3))
-                if controller.view.phase == .roundOver { controller.perform(.startNextRound) }
+                if controller.view.phase == .roundOver, !defaults.bool(forKey: "demoHold") {
+                    controller.perform(.startNextRound)
+                }
             }
         }
     }

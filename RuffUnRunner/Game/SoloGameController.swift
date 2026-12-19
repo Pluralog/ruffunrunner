@@ -45,8 +45,25 @@ final class SoloGameController: TableDriver {
         let seed = seedSource.next()
         let names = [playerName] + level.botNames.shuffled().prefix(playerCount - 1)
         let firstDealer = Int.random(in: 0..<playerCount)
+        var state = GameState(rules: rules, playerCount: playerCount, seed: seed, firstDealer: firstDealer)
+        #if DEBUG
+        // Startargument `-demoRound N` (Screenshots): Bots spielen bis zum Beginn von Runde N vor.
+        let demoRound = UserDefaults.standard.integer(forKey: "demoRound")
+        if demoRound > 1 {
+            var botRNG = SplitMix64(seed: seed)
+            let bot = Bot(level: level)
+            var steps = 0
+            while state.roundIndex < min(demoRound, state.schedule.count) - 1, steps < 5000 {
+                steps += 1
+                let action: Action = state.phase == .roundOver
+                    ? .startNextRound
+                    : bot.decide(state.view(for: state.currentPlayer), rng: &botRNG)
+                try? state.apply(action)
+            }
+        }
+        #endif
         let snapshot = SoloSnapshot(
-            state: GameState(rules: rules, playerCount: playerCount, seed: seed, firstDealer: firstDealer),
+            state: state,
             names: names, botLevel: level, rng: SplitMix64(seed: seedSource.next())
         )
         return SoloGameController(snapshot: snapshot, savedGame: nil, context: context, speed: speed)

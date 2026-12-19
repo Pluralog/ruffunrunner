@@ -14,7 +14,7 @@ struct SettingsView: View {
             .gemRow()
 
             Section {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                     ForEach(CardSetID.allCases) { set in
                         CardSetTile(set: set, isSelected: settings.cardSet == set) {
                             settings.cardSet = set
@@ -45,6 +45,7 @@ struct SettingsView: View {
             .gemRow()
         }
         .themedList()
+        .readableWidth()
         .font(.app(17, .medium))
         .tint(GemTable.textSecondary)
         .navigationTitle("Einstellungen")

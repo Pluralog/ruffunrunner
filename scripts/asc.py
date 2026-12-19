@@ -4,13 +4,17 @@
     python3 scripts/asc.py check       # App, Versionen, Builds, vorhandene Texte
     python3 scripts/asc.py metadata    # Untertitel, Werbetext, Beschreibung, Schlüsselwörter
     python3 scripts/asc.py testinfo    # „Was soll getestet werden?“ für den neuesten Build
+    python3 scripts/asc.py appinfo     # Kategorie, Altersfreigabe, Rechte, URLs, Prüfhinweise, Build
+    python3 scripts/asc.py pricing     # kostenlos, in allen Ländern
+    python3 scripts/asc.py screenshots # Design/Screenshots/iPhone-6.9 und iPad-13 hochladen (ersetzt)
 
 Texte kommen aus Design/AppStore-Texte.md. Der API-Schlüssel ist ein Teamschlüssel und gilt für
 alle Apps: ~/.appstoreconnect/private_keys/AuthKey_<KEY_ID>.p8 und ~/.appstoreconnect/asc.json
-({"key_id": …, "issuer_id": …}). ASC_KEY_DIR / ASC_KEY_ID / ASC_ISSUER_ID überschreiben das.
+({"key_id": …, "issuer_id": …, "review_contact": {"firstName", "lastName", "phone", "email"}}).
+ASC_KEY_DIR / ASC_KEY_ID / ASC_ISSUER_ID überschreiben das. Der Prüfkontakt steht bewusst nur dort.
 Das Skript reicht nichts zur Prüfung ein.
 """
-import base64, json, os, re, sys, time, urllib.error, urllib.request
+import base64, hashlib, json, os, re, sys, time, urllib.error, urllib.request
 from pathlib import Path
 
 from cryptography.hazmat.primitives import hashes, serialization
@@ -165,8 +169,158 @@ def cmd_testinfo():
     print(f"„Was soll getestet werden?“ für Build {build['attributes']['version']} gesetzt")
 
 
+def first(path: str):
+    data = call("GET", path).get("data")
+    return data[0] if isinstance(data, list) and data else data
+
+
+def cmd_appinfo():
+    t = texts()
+    aid = app_id()
+    call("PATCH", f"/v1/apps/{aid}", {"data": {"type": "apps", "id": aid, "attributes": {
+        "contentRightsDeclaration": "DOES_NOT_USE_THIRD_PARTY_CONTENT"}}})
+    print("Inhaltsrechte: keine Inhalte Dritter")
+
+    info = editable_app_info(aid)
+    call("PATCH", f"/v1/appInfos/{info['id']}", {"data": {"type": "appInfos", "id": info["id"], "relationships": {
+        "primaryCategory": {"data": {"type": "appCategories", "id": "GAMES"}},
+        "primarySubcategoryOne": {"data": {"type": "appCategories", "id": "GAMES_CARD"}},
+        "primarySubcategoryTwo": {"data": {"type": "appCategories", "id": "GAMES_BOARD"}}}}})
+    print("Kategorie: Spiele › Karten, Brettspiele")
+
+    # Kartenspiel ohne Einsatz, ohne Chat, ohne fremde Inhalte → alles „keine“.
+    none = ["alcoholTobaccoOrDrugUseOrReferences", "contests", "gamblingSimulated", "gunsOrOtherWeapons",
+            "horrorOrFearThemes", "matureOrSuggestiveThemes", "medicalOrTreatmentInformation",
+            "profanityOrCrudeHumor", "sexualContentGraphicAndNudity", "sexualContentOrNudity",
+            "violenceCartoonOrFantasy", "violenceRealistic", "violenceRealisticProlongedGraphicOrSadistic"]
+    no = ["advertising", "ageAssurance", "datingAndRelationships", "gambling", "healthOrWellnessTopics", "lootBox", "messagingAndChat",
+          "parentalControls", "sharedLocation", "socialMedia", "socialMediaAgeRestricted", "unrestrictedWebAccess", "userGeneratedContent"]
+    rating = first(f"/v1/appInfos/{info['id']}/ageRatingDeclaration")
+    known = rating["attributes"]
+    attrs = {k: "NONE" for k in none if k in known} | {k: False for k in no if k in known}
+    call("PATCH", f"/v1/ageRatingDeclarations/{rating['id']}", {"data": {
+        "type": "ageRatingDeclarations", "id": rating["id"], "attributes": attrs}})
+    print(f"Altersfreigabe: {len(attrs)} Angaben, alle „keine“")
+
+    iloc = localization(call("GET", f"/v1/appInfos/{info['id']}/appInfoLocalizations")["data"], "App-Info")
+    call("PATCH", f"/v1/appInfoLocalizations/{iloc['id']}", {"data": {
+        "type": "appInfoLocalizations", "id": iloc["id"], "attributes": {"privacyPolicyUrl": t["Datenschutz-URL"]}}})
+    print("Datenschutz-URL gesetzt")
+
+    v = editable_version(aid)
+    loc = localization(call("GET", f"/v1/appStoreVersions/{v['id']}/appStoreVersionLocalizations")["data"], "Versions")
+    call("PATCH", f"/v1/appStoreVersionLocalizations/{loc['id']}", {"data": {
+        "type": "appStoreVersionLocalizations", "id": loc["id"], "attributes": {"supportUrl": t["Support-URL"]}}})
+    print("Support-URL gesetzt")
+
+    contact = _CONF.get("review_contact")
+    if not contact:
+        raise SystemExit(f"review_contact fehlt in {_CONF_FILE}")
+    review = {"contactFirstName": contact["firstName"], "contactLastName": contact["lastName"],
+              "contactPhone": contact["phone"], "contactEmail": contact["email"],
+              "demoAccountRequired": False, "notes": t["Hinweise für die Prüfung"]}
+    detail = call("GET", f"/v1/appStoreVersions/{v['id']}/appStoreReviewDetail").get("data")
+    if detail:
+        call("PATCH", f"/v1/appStoreReviewDetails/{detail['id']}", {"data": {
+            "type": "appStoreReviewDetails", "id": detail["id"], "attributes": review}})
+    else:
+        call("POST", "/v1/appStoreReviewDetails", {"data": {"type": "appStoreReviewDetails", "attributes": review,
+             "relationships": {"appStoreVersion": {"data": {"type": "appStoreVersions", "id": v["id"]}}}}})
+    print("Prüfkontakt und Hinweise gesetzt")
+
+    build = first(f"/v1/builds?filter[app]={aid}&filter[processingState]=VALID&sort=-uploadedDate&limit=1")
+    call("PATCH", f"/v1/appStoreVersions/{v['id']}/relationships/build",
+         {"data": {"type": "builds", "id": build["id"]}})
+    print(f"Build {build['attributes']['version']} an Version {v['attributes']['versionString']} gehängt")
+
+
+def cmd_pricing():
+    aid = app_id()
+    points = call("GET", f"/v1/apps/{aid}/appPricePoints?filter[territory]=USA&limit=200")["data"]
+    free = next(p for p in points if float(p["attributes"]["customerPrice"]) == 0)
+    call("POST", "/v1/appPriceSchedules", {
+        "data": {"type": "appPriceSchedules", "relationships": {
+            "app": {"data": {"type": "apps", "id": aid}},
+            "baseTerritory": {"data": {"type": "territories", "id": "USA"}},
+            "manualPrices": {"data": [{"type": "appPrices", "id": "${free}"}]}}},
+        "included": [{"type": "appPrices", "id": "${free}", "attributes": {"startDate": None},
+                      "relationships": {"appPricePoint": {"data": {"type": "appPricePoints", "id": free["id"]}}}}]})
+    print("Preis: kostenlos")
+
+    territories, path = [], "/v1/territories?limit=200"
+    while path:
+        r = call("GET", path)
+        territories += [x["id"] for x in r["data"]]
+        nxt = r.get("links", {}).get("next")
+        path = nxt.replace(API, "") if nxt else None
+    try:
+        call("POST", "/v2/appAvailabilities", {
+            "data": {"type": "appAvailabilities", "attributes": {"availableInNewTerritories": True},
+                     "relationships": {
+                         "app": {"data": {"type": "apps", "id": aid}},
+                         "territoryAvailabilities": {"data": [
+                             {"type": "territoryAvailabilities", "id": f"${{{t}}}"} for t in territories]}}},
+            "included": [{"type": "territoryAvailabilities", "id": f"${{{t}}}", "attributes": {"available": True},
+                          "relationships": {"territory": {"data": {"type": "territories", "id": t}}}}
+                         for t in territories]})
+        print(f"Verfügbar in {len(territories)} Ländern und Regionen, auch in neuen")
+    except SystemExit as e:
+        if "409" in str(e) or "already" in str(e).lower():
+            print("Verfügbarkeit war schon gesetzt")
+        else:
+            raise
+
+
+# Ordner in Design/Screenshots → Anzeigetyp in App Store Connect
+SHOT_SETS = {"iPhone-6.9": "APP_IPHONE_67", "iPad-13": "APP_IPAD_PRO_3GEN_129"}
+
+
+def cmd_screenshots():
+    aid = app_id()
+    v = editable_version(aid)
+    loc = localization(call("GET", f"/v1/appStoreVersions/{v['id']}/appStoreVersionLocalizations")["data"], "Versions")
+    sets = {s["attributes"]["screenshotDisplayType"]: s for s in
+            call("GET", f"/v1/appStoreVersionLocalizations/{loc['id']}/appScreenshotSets")["data"]}
+    for folder, kind in SHOT_SETS.items():
+        files = sorted((ROOT / "Design/Screenshots" / folder).glob("*.png"))
+        if not files:
+            continue
+        if kind in sets:
+            for old in call("GET", f"/v1/appScreenshotSets/{sets[kind]['id']}/appScreenshots")["data"]:
+                call("DELETE", f"/v1/appScreenshots/{old['id']}")
+            set_id = sets[kind]["id"]
+        else:
+            set_id = call("POST", "/v1/appScreenshotSets", {"data": {
+                "type": "appScreenshotSets", "attributes": {"screenshotDisplayType": kind},
+                "relationships": {"appStoreVersionLocalization": {
+                    "data": {"type": "appStoreVersionLocalizations", "id": loc["id"]}}}}})["data"]["id"]
+        for f in files:
+            raw = f.read_bytes()
+            shot = call("POST", "/v1/appScreenshots", {"data": {
+                "type": "appScreenshots", "attributes": {"fileName": f.name, "fileSize": len(raw)},
+                "relationships": {"appScreenshotSet": {"data": {"type": "appScreenshotSets", "id": set_id}}}}})["data"]
+            for op in shot["attributes"]["uploadOperations"]:
+                part = raw[op["offset"]:op["offset"] + op["length"]]
+                req = urllib.request.Request(op["url"], data=part, method=op["method"],
+                                             headers={h["name"]: h["value"] for h in op["requestHeaders"]})
+                urllib.request.urlopen(req).read()
+            call("PATCH", f"/v1/appScreenshots/{shot['id']}", {"data": {
+                "type": "appScreenshots", "id": shot["id"],
+                "attributes": {"uploaded": True, "sourceFileChecksum": hashlib.md5(raw).hexdigest()}}})
+            print(f"{folder}/{f.name} hochgeladen")
+    time.sleep(5)
+    for kind in SHOT_SETS.values():
+        s = next((x for x in call("GET", f"/v1/appStoreVersionLocalizations/{loc['id']}/appScreenshotSets")["data"]
+                  if x["attributes"]["screenshotDisplayType"] == kind), None)
+        if s:
+            states = [x["attributes"]["assetDeliveryState"]["state"]
+                      for x in call("GET", f"/v1/appScreenshotSets/{s['id']}/appScreenshots")["data"]]
+            print(f"  {kind}: {states}")
+
+
 if __name__ == "__main__":
-    cmds = {"check": cmd_check, "metadata": cmd_metadata, "testinfo": cmd_testinfo}
+    cmds = {"check": cmd_check, "metadata": cmd_metadata, "testinfo": cmd_testinfo, "appinfo": cmd_appinfo,
+            "pricing": cmd_pricing, "screenshots": cmd_screenshots}
     if len(sys.argv) < 2 or sys.argv[1] not in cmds:
         raise SystemExit(__doc__)
     cmds[sys.argv[1]]()
